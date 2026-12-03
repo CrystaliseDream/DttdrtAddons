@@ -1,10 +1,12 @@
 package com.dttdrt.addons.core.auth;
 
+import com.dttdrt.addons.core.log.ModLogManager;
 import com.dttdrt.addons.core.net.HttpTransportHelper;
 import com.dttdrt.addons.core.net.HttpTransportHelper.HttpResult;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientPacketListener;
 
 import java.nio.charset.StandardCharsets;
 import java.security.KeyFactory;
@@ -35,11 +37,49 @@ public class WhitelistManager {
 
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final List<Consumer<String>> pendingCallbacks = new CopyOnWriteArrayList<>();
+    private static final long SERVER_JOIN_RETRY_DELAY_MS = 5_000L;
 
     private static volatile boolean checking = false;
     private static volatile boolean requesting = false;
     private static volatile boolean authorized = false;
     private static volatile String statusMessage = "Checking whitelist...";
+    private static ClientPacketListener lastObservedConnection = null;
+    private static long serverJoinRetryAtMs = 0L;
+    private static boolean serverJoinRetryHandled = false;
+
+    public static void tickConnectionMonitor(Minecraft client) {
+        if (client == null) {
+            return;
+        }
+        ClientPacketListener conn = client.getConnection();
+        if (conn == null || client.level == null || client.player == null) {
+            lastObservedConnection = null;
+            serverJoinRetryAtMs = 0L;
+            serverJoinRetryHandled = false;
+            return;
+        }
+        if (conn != lastObservedConnection) {
+            lastObservedConnection = conn;
+            serverJoinRetryHandled = false;
+            serverJoinRetryAtMs = System.currentTimeMillis() + SERVER_JOIN_RETRY_DELAY_MS;
+        }
+        if (serverJoinRetryHandled || serverJoinRetryAtMs <= 0L) {
+            return;
+        }
+        if (authorized) {
+            serverJoinRetryHandled = true;
+            return;
+        }
+        if (System.currentTimeMillis() < serverJoinRetryAtMs) {
+            return;
+        }
+        if (checking) {
+            return;
+        }
+        serverJoinRetryHandled = true;
+        ModLogManager.info("Whitelist", "Startup check was not authorized; retrying 5s after joining server...");
+        checkAsync();
+    }
 
     public static boolean isAuthorized() {
         return authorized;
@@ -111,7 +151,7 @@ public class WhitelistManager {
                         reqJson.toString(),
                         Map.of(
                                 "Content-Type", "application/json",
-                                "User-Agent", "DttdrtAddons/1.1.6",
+                                "User-Agent", "DttdrtAddons/1.1.8",
                                 "Cache-Control", "no-cache"
                         ),
                         12
@@ -207,7 +247,7 @@ public class WhitelistManager {
                         reqJson.toString(),
                         Map.of(
                                 "Content-Type", "application/json",
-                                "User-Agent", "DttdrtAddons/1.1.6"
+                                "User-Agent", "DttdrtAddons/1.1.8"
                         ),
                         12
                 );

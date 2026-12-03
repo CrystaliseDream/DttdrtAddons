@@ -9,10 +9,10 @@ import org.spongepowered.asm.mixin.Shadow;
         "net.minecraft.client.gui.font.glyphs.BakedSheetGlyph$GlyphInstance",
         "net.minecraft.client.gui.font.AtlasGlyphProvider$Instance",
         "net.minecraft.client.gui.font.PlayerGlyphProvider$Instance"
-})
+}, remap = false)
 public abstract class ChromaGlyphInstanceMixin implements ChromaStyledAccess {
 
-    @Shadow
+    @Shadow(remap = false)
     public abstract Style style();
 
     @Override

@@ -1,4 +1,4 @@
-#version 150
+#version 330
 
 in vec4 vertexColor;
 in vec2 texCoord0;
@@ -25,7 +25,12 @@ vec3 hsb2rgb_smooth(vec3 c) {
 }
 
 void main() {
-    vec4 originalColor = texture(Sampler0, texCoord0) * vertexColor;
+#ifdef IS_GRAYSCALE
+    vec4 texColor = texture(Sampler0, texCoord0).rrrr;
+#else
+    vec4 texColor = texture(Sampler0, texCoord0);
+#endif
+    vec4 originalColor = texColor * vertexColor;
 
     if (originalColor.a < 0.1) {
         discard;

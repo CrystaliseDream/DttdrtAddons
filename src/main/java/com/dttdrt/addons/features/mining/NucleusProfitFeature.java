@@ -866,7 +866,7 @@ public class NucleusProfitFeature implements Feature {
                 coinsPerHour >= 0 ? MiningItemTable.LEGACY_GREEN : MiningItemTable.LEGACY_RED);
         curY += 11;
 
-        String timeStr = String.format("%02d:%02d", secs / 60, secs % 60);
+        String timeStr = NumberFormatUtils.formatDurationHms(secs);
         String statusSuffix = (!timerActive && secs > 0) ? ModLang.tr("dttdrtaddons.hud.mining_profit.paused") : "";
         String leftMeta = ModLang.tr("dttdrtaddons.hud.mining_profit.time", timeStr, statusSuffix);
         graphics.text(mc.font, leftMeta, 6, curY, (!timerActive && secs > 0) ? MiningItemTable.LEGACY_RED : MiningItemTable.LEGACY_GRAY);

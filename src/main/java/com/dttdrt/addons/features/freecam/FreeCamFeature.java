@@ -313,7 +313,7 @@ public class FreeCamFeature implements Feature {
             return;
         }
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.options.hideGui || mc.screen != null) {
+        if (mc == null || mc.gui == null || mc.options.hideGui || mc.screen != null) {
             return;
         }
 

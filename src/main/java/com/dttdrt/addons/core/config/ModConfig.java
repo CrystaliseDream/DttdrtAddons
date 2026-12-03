@@ -169,6 +169,14 @@ public class ModConfig {
     public boolean customNameItalic = false;
     public boolean customNameUnderlined = false;
 
+    // Hide Armor (pure client-side render cancel; does not affect capes)
+    public boolean hideArmorEnabled = false;
+    public boolean hideArmorSelfOnly = true;
+    public boolean hideArmorHelmet = true;
+    public boolean hideArmorChestplate = true;
+    public boolean hideArmorLeggings = true;
+    public boolean hideArmorBoots = true;
+
     public static ModConfig getInstance() {
         if (instance == null) {
             load();

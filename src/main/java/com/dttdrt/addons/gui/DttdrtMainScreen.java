@@ -76,8 +76,11 @@ public class DttdrtMainScreen extends Screen {
     private static final int OSU_LIGHT1 = 0xFFBFB8E0;  // Sidebar hover
     private static final int OSU_LIGHT3 = 0xFFA493D1;  // Sidebar inactive
     private static final int OSU_LIGHT4 = 0xFF6A4CB3;  // Border / switch outline / slider left
-    private static final int OSU_DARK4 = 0xFF2D293D;   // Control hover
+    private static final int OSU_DARK2 = 0xFF564A7E;   // Commit flash top
+    private static final int OSU_DARK3 = 0xFF433963;   // Control focused bottom
+    private static final int OSU_DARK4 = 0xFF2D293D;   // Control hover bottom
     private static final int OSU_DARK5 = 0xFF221F2E;   // Slider drag
+    private static final int OSU_FLASH_ERROR = 0xFFED1121;
     private static final int OSU_BG2 = 0xFF484554;
     private static final int OSU_BG3 = 0xFF3C3A46;
     private static final int OSU_BG4 = 0xFF302E38;     // Panel background
@@ -228,8 +231,35 @@ public class DttdrtMainScreen extends Screen {
     private int focusedInput = 0;
     // Keybind capture: 0=none, 1=open menu keybind, 2=quick !vote keybind
     private int capturingKeybindId = 0;
-    // Sliders: 1=gem radius, 2=gem interval, 3=bg darkness, 4=panel opacity, 5=bg scale, 6=bg offsetX, 7=bg offsetY, 8=marketHudScale
+    // Sliders: 1..12
     private int draggingSlider = 0;
+    private int focusedSliderId = 0;
+    private int editingSliderId = 0;
+    private String sliderEditText = "";
+    private boolean sliderEditSelectAll = false;
+    private boolean sliderTooltipActive = false;
+    private float sliderTooltipX = 0f;
+    private float sliderTooltipY = 0f;
+    private String sliderTooltipText = "";
+    private float sliderCurScrollSub = 0f;
+
+    private static final class SliderAnimState {
+        boolean initialized = false;
+        float displayedFrac = 0f;
+        float fracStart = 0f;
+        float fracTarget = 0f;
+        long fracAnimStartMs = 0L;
+        float defaultLineH = 6f;
+        float defHStart = 6f;
+        float defHTarget = 6f;
+        long defHAnimStartMs = 0L;
+        float nubColorT = 0f;
+        long commitFlashStartMs = 0L;
+        long errorFlashStartMs = 0L;
+        long lastNubClickMs = 0L;
+    }
+
+    private final Map<Integer, SliderAnimState> sliderAnimStates = new HashMap<>();
 
     // Nametag HSV color palette state
     private float nametagPaletteHue = 0.91f;
@@ -286,7 +316,13 @@ public class DttdrtMainScreen extends Screen {
 
     private record ToggleHitbox(int sectionIdx, String key, int x, int y, int w, int h, boolean value, Consumer<Boolean> setter) {}
     private record ButtonHitbox(int sectionIdx, int x, int y, int w, int h, Runnable action) {}
-    private record SliderHitbox(int sectionIdx, int id, int x, int y, int w, int h) {}
+    private record SliderHitbox(
+            int sectionIdx, int id,
+            int cardX, int cardY, int cardW, int cardH,
+            int trackX, int trackY, int trackW, int trackH,
+            float nubCenterX,
+            double defaultFraction
+    ) {}
     private record InputHitbox(int sectionIdx, int id, int x, int y, int w, int h) {}
 
     private final List<ToggleHitbox> drawerToggles = new ArrayList<>();
@@ -575,7 +611,7 @@ public class DttdrtMainScreen extends Screen {
         if (draggingSlider != 0 && this.minecraft != null) {
             for (SliderHitbox s : drawerSliders) {
                 if (s.id == draggingSlider) {
-                    double frac = Math.max(0.0, Math.min(1.0, (exactMouseX - s.x) / (double) s.w));
+                    double frac = Math.max(0.0, Math.min(1.0, (exactMouseX - (s.trackX + 5.0)) / Math.max(1.0, s.trackW - 10.0)));
                     applySliderFraction(s.id, frac, cfg);
                     break;
                 }
@@ -666,6 +702,7 @@ public class DttdrtMainScreen extends Screen {
         drawerToggles.clear();
         drawerButtons.clear();
         drawerSliders.clear();
+        sliderTooltipActive = false;
         palSvSec = -1;
         namePalSvSec = -1;
         drawerInputs.clear();
@@ -694,6 +731,7 @@ public class DttdrtMainScreen extends Screen {
             g.enableScissor(Math.max(0, panelX), py, Math.max(0, panelX + PANEL_W), virtH);
             g.pose().pushMatrix();
             g.pose().translate(0f, -scrollSub);
+            sliderCurScrollSub = scrollSub;
             int endY = renderDrawerSections(g, panelX, drawStartY, PANEL_W, viewTop, viewBottom, mouseX, mouseY, dt);
             g.pose().popMatrix();
 
@@ -811,6 +849,21 @@ public class DttdrtMainScreen extends Screen {
             GuiBatchHelper.endScope(g);
             g.pose().popMatrix();
             g.disableScissor();
+
+            if (sliderTooltipActive && !closingDrawer && sliderTooltipText != null && !sliderTooltipText.isEmpty()) {
+                GuiBatchHelper.beginScope(g);
+                float tipW = Math.max(38f, TorusFontRenderer.measureWidth(Weight.SEMIBOLD, sliderTooltipText, 13f) + 16f);
+                float tipH = 22f;
+                float minTipX = panelX + CONTENT_PAD_L;
+                float maxTipX = panelX + PANEL_W - CONTENT_PAD_R - tipW;
+                float tipX = Math.max(minTipX, Math.min(maxTipX, sliderTooltipX - tipW * 0.5f));
+                float tipY = Math.max(py + 4f, sliderTooltipY - tipH);
+                OsuUiRenderer.drawRoundedRectF(g, tipX, tipY, tipW, tipH, 5f, OSU_BG5);
+                OsuUiRenderer.drawRoundedBorder(g, Math.round(tipX), Math.round(tipY), Math.round(tipW), Math.round(tipH), 5, OSU_LIGHT4);
+                TorusFontRenderer.drawFittedCenteredString(g, Weight.SEMIBOLD, sliderTooltipText,
+                        tipX + tipW * 0.5f, tipY, tipW - 8f, tipH, 13f, 9f, 13.5f, OSU_CONTENT1);
+                GuiBatchHelper.endScope(g);
+            }
         }
 
         renderDrawerSidebar(g, sidebarX, openElapsed, topLineColor, virtH, mouseX, mouseY, dt);
@@ -1277,10 +1330,12 @@ public class DttdrtMainScreen extends Screen {
                 "Nametag", "Distance", "Palette", "Color", "Other",
                 "Name", "Nickname", "Chroma", "Rainbow", "Bold", "Italic", "Underline", "Shader", "Speed", "Size", "Saturation", "Direction",
                 "FreeCam", "Camera", "Spectator", "Fly", "HUD",
+                "Armor", "Hide", "Helmet", "Skull", "Chestplate", "Leggings", "Boots",
                 "dttdrtaddons.custom.top_line_header", "dttdrtaddons.custom.bg_header", "dttdrtaddons.custom.display_header",
                 "dttdrtaddons.custom.keybind_header", "dttdrtaddons.custom.streak_header", "dttdrtaddons.custom.storage_header",
                 "dttdrtaddons.custom.nametag_header", "dttdrtaddons.custom.nametag_color",
-                "dttdrtaddons.custom.name_header", "dttdrtaddons.custom.chroma_header", "dttdrtaddons.custom.freecam_header");
+                "dttdrtaddons.custom.name_header", "dttdrtaddons.custom.chroma_header", "dttdrtaddons.custom.freecam_header",
+                "dttdrtaddons.custom.hide_armor_header");
         if (customMatches) {
             GuiBatchHelper.beginScope(g);
             sectionStartY[3] = curY - baseOriginY;
@@ -1560,6 +1615,43 @@ public class DttdrtMainScreen extends Screen {
                 if (matchesFilter("Custom", "dttdrtaddons.section.custom", "FreeCam", "Camera", "HUD", "dttdrtaddons.custom.freecam_hud")) {
                     curY = drawFormCheckBox(g, 3, "freecam_show_hud", x, curY, w, ModLang.tr("dttdrtaddons.custom.freecam_hud"), 0,
                             cfg.freecamShowHud, v -> cfg.freecamShowHud = v, viewTop, viewBottom, mouseX, mouseY, dt);
+                }
+                curY += 10;
+            }
+
+            if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Armor", "Hide", "Helmet", "Skull", "Chestplate", "Leggings", "Boots", "Self",
+                    "dttdrtaddons.custom.hide_armor_header", "dttdrtaddons.custom.hide_armor_enable", "dttdrtaddons.custom.hide_armor_self_only",
+                    "dttdrtaddons.custom.hide_armor_helmet", "dttdrtaddons.custom.hide_armor_chestplate",
+                    "dttdrtaddons.custom.hide_armor_leggings", "dttdrtaddons.custom.hide_armor_boots")) {
+                curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.custom.hide_armor_header"), viewTop, viewBottom);
+                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Armor", "Hide", "dttdrtaddons.custom.hide_armor_enable")) {
+                    curY = drawFormCheckBox(g, 3, "hide_armor_enabled", x, curY, w, ModLang.tr("dttdrtaddons.custom.hide_armor_enable"), 0,
+                            cfg.hideArmorEnabled, v -> cfg.hideArmorEnabled = v, viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Armor", "Hide", "Self", "dttdrtaddons.custom.hide_armor_self_only")) {
+                    curY = drawFormCheckBox(g, 3, "hide_armor_self_only", x, curY, w, ModLang.tr("dttdrtaddons.custom.hide_armor_self_only"), 0,
+                            cfg.hideArmorSelfOnly, v -> cfg.hideArmorSelfOnly = v, viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Armor", "Hide", "Helmet", "Skull", "dttdrtaddons.custom.hide_armor_helmet")) {
+                    curY = drawFormCheckBox(g, 3, "hide_armor_helmet", x, curY, w, ModLang.tr("dttdrtaddons.custom.hide_armor_helmet"), 0,
+                            cfg.hideArmorHelmet, v -> cfg.hideArmorHelmet = v, viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Armor", "Hide", "Chestplate", "dttdrtaddons.custom.hide_armor_chestplate")) {
+                    curY = drawFormCheckBox(g, 3, "hide_armor_chestplate", x, curY, w, ModLang.tr("dttdrtaddons.custom.hide_armor_chestplate"), 0,
+                            cfg.hideArmorChestplate, v -> cfg.hideArmorChestplate = v, viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Armor", "Hide", "Leggings", "dttdrtaddons.custom.hide_armor_leggings")) {
+                    curY = drawFormCheckBox(g, 3, "hide_armor_leggings", x, curY, w, ModLang.tr("dttdrtaddons.custom.hide_armor_leggings"), 0,
+                            cfg.hideArmorLeggings, v -> cfg.hideArmorLeggings = v, viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Armor", "Hide", "Boots", "dttdrtaddons.custom.hide_armor_boots")) {
+                    curY = drawFormCheckBox(g, 3, "hide_armor_boots", x, curY, w, ModLang.tr("dttdrtaddons.custom.hide_armor_boots"), 0,
+                            cfg.hideArmorBoots, v -> cfg.hideArmorBoots = v, viewTop, viewBottom, mouseX, mouseY, dt);
                 }
             }
 
@@ -1895,52 +1987,154 @@ public class DttdrtMainScreen extends Screen {
                                   String caption, String valueText, double fraction, double defaultFraction,
                                   boolean isDefaultVal, int viewTop, int viewBottom, int mouseX, int mouseY, float dt) {
         int h = 50;
+        long now = System.currentTimeMillis();
+        float fClamped = (float) Math.max(0.0, Math.min(1.0, fraction));
+        SliderAnimState st = sliderAnimStates.computeIfAbsent(sliderId, id -> new SliderAnimState());
+        if (!st.initialized) {
+            st.initialized = true;
+            st.displayedFrac = fClamped;
+            st.fracStart = fClamped;
+            st.fracTarget = fClamped;
+            float initDefH = isDefaultVal ? 28.0f : 6.0f;
+            st.defaultLineH = initDefH;
+            st.defHStart = initDefH;
+            st.defHTarget = initDefH;
+        } else {
+            if (Math.abs(fClamped - st.fracTarget) > 1e-4f) {
+                st.fracStart = st.displayedFrac;
+                st.fracTarget = fClamped;
+                st.fracAnimStartMs = now;
+            }
+            if (st.fracAnimStartMs > 0L) {
+                float p = Math.min(1.0f, (now - st.fracAnimStartMs) / 250.0f);
+                st.displayedFrac = st.fracStart + (st.fracTarget - st.fracStart) * outElasticQuarter(p);
+                if (p >= 1.0f) {
+                    st.displayedFrac = st.fracTarget;
+                    st.fracAnimStartMs = 0L;
+                }
+            } else {
+                st.displayedFrac = st.fracTarget;
+            }
+
+            float targetDefH = isDefaultVal ? 28.0f : 6.0f;
+            if (Math.abs(targetDefH - st.defHTarget) > 0.1f) {
+                st.defHStart = st.defaultLineH;
+                st.defHTarget = targetDefH;
+                st.defHAnimStartMs = now;
+            }
+            if (st.defHAnimStartMs > 0L) {
+                float p = Math.min(1.0f, (now - st.defHAnimStartMs) / 250.0f);
+                st.defaultLineH = Math.max(4.0f, st.defHStart + (st.defHTarget - st.defHStart) * outElasticQuarter(p));
+                if (p >= 1.0f) {
+                    st.defaultLineH = st.defHTarget;
+                    st.defHAnimStartMs = 0L;
+                }
+            } else {
+                st.defaultLineH = st.defHTarget;
+            }
+        }
+
         boolean canInteract = (secIdx == activeSectionIdx);
-        boolean hover = canInteract && isVisible(y, h, viewTop, viewBottom) && (isInside(mouseX, mouseY, x, y, w, h) || draggingSlider == sliderId);
+        boolean focused = canInteract && (focusedSliderId == sliderId || editingSliderId == sliderId);
+        boolean dragging = (draggingSlider == sliderId);
+        boolean mouseInView = mouseY >= viewTop && mouseY <= viewBottom;
+        boolean hover = canInteract && isVisible(y, h, viewTop, viewBottom)
+                && ((mouseInView && isInside(mouseX, mouseY, x, y, w, h)) || dragging);
         if (hover && draggingSlider == 0) markHover("sl_" + sliderId, 3);
-        float hAnim = hoverAnims.getOrDefault("sl_" + sliderId, hover ? 1.0f : 0.0f);
-        hAnim = damp(hAnim, hover ? 1.0f : 0.0f, 16.0f, dt);
+        float hAnim = hoverAnims.getOrDefault("sl_" + sliderId, (hover || focused) ? 1.0f : 0.0f);
+        hAnim = damp(hAnim, (hover || dragging || focused) ? 1.0f : 0.0f, 16.0f, dt);
         hoverAnims.put("sl_" + sliderId, hAnim);
+        st.nubColorT = damp(st.nubColorT, (hover || dragging || focused) ? 1.0f : 0.0f, 16.0f, dt);
 
         if (isVisible(y, h, viewTop, viewBottom)) {
-            int bg = lerpColor(OSU_BG4_DARK, (draggingSlider == sliderId ? OSU_DARK5 : OSU_DARK4), hAnim);
-            OsuUiRenderer.drawRoundedRect(g, x, y, w, h, 5, bg);
-            if (hAnim > 0.02f || draggingSlider == sliderId) {
-                int borderCol = (draggingSlider == sliderId) ? OSU_COLOUR1 : OSU_LIGHT4;
-                int ba = Math.round(Math.max(hAnim, draggingSlider == sliderId ? 1.0f : 0.0f) * 255);
+            int activeBot = focused ? OSU_DARK3 : OSU_DARK4;
+            int topCol = lerpColor(OSU_BG4_DARK, OSU_BG5, hAnim);
+            int botCol = lerpColor(OSU_BG4_DARK, activeBot, hAnim);
+            OsuUiRenderer.drawRoundedGradientRect(g, x, y, w, h, 5, topCol, botCol);
+
+            if (st.commitFlashStartMs > 0L) {
+                long ce = now - st.commitFlashStartMs;
+                if (ce >= 0L && ce < 800L) {
+                    float fa = 1.0f - outQuint(ce / 800.0f);
+                    OsuUiRenderer.drawRoundedGradientRect(g, x, y, w, h, 5,
+                            mulAlpha(OSU_DARK2, fa), mulAlpha(OSU_DARK4, fa * 0.25f));
+                } else {
+                    st.commitFlashStartMs = 0L;
+                }
+            }
+            if (st.errorFlashStartMs > 0L) {
+                long ee = now - st.errorFlashStartMs;
+                if (ee >= 0L && ee < 200L) {
+                    float ea = (1.0f - ee / 200.0f) * 0.60f;
+                    OsuUiRenderer.drawRoundedRectF(g, x, y, w, h, 5f, mulAlpha(OSU_FLASH_ERROR, ea));
+                } else {
+                    st.errorFlashStartMs = 0L;
+                }
+            }
+
+            if (hAnim > 0.02f || dragging || focused) {
+                int borderCol = (focused || dragging) ? OSU_COLOUR1 : OSU_LIGHT4;
+                int ba = Math.round(Math.max(hAnim, (dragging || focused) ? 1.0f : 0.0f) * 255);
                 OsuUiRenderer.drawRoundedBorder(g, x, y, w, h, 5, (ba << 24) | (borderCol & 0x00FFFFFF));
             }
 
             int leftW = (w - 14) / 2 - 8;
             TorusFontRenderer.drawFittedString(g, Weight.REGULAR, caption,
                     x + 9, y + 5, leftW, 18f, 14f, 9.5f, 14.5f, OSU_CONTENT2);
-            TorusFontRenderer.drawFittedString(g, Weight.SEMIBOLD, valueText,
-                    x + 9, y + 24, leftW, 20f, 15f, 10f, 15.5f, OSU_CONTENT1);
+
+            if (editingSliderId == sliderId) {
+                String editDisp = sliderEditText;
+                if (TorusFontRenderer.measureWidth(Weight.SEMIBOLD, editDisp, 15f) > leftW - 6) {
+                    editDisp = TorusFontRenderer.trimToWidth(Weight.SEMIBOLD, editDisp, leftW - 6, 15f);
+                }
+                float textW = TorusFontRenderer.measureWidth(Weight.SEMIBOLD, editDisp, 15f);
+                if (sliderEditSelectAll && !editDisp.isEmpty()) {
+                    OsuUiRenderer.drawRoundedRectF(g, x + 8, y + 25, Math.min(leftW, textW + 4), 18f, 3f, 0x669966FF);
+                }
+                TorusFontRenderer.drawString(g, Weight.SEMIBOLD, editDisp, x + 9, y + 26, 15f, OSU_CONTENT1);
+                if (((now - openTime) / 480L) % 2 == 0) {
+                    OsuUiRenderer.drawRoundedRectF(g, x + 9 + Math.min(leftW - 2, textW + 1), y + 26, 2f, 16f, 1f, OSU_CONTENT1);
+                }
+            } else {
+                TorusFontRenderer.drawFittedString(g, Weight.SEMIBOLD, valueText,
+                        x + 9, y + 24, leftW, 20f, 15f, 10f, 15.5f, OSU_CONTENT1);
+            }
 
             int sx = x + w / 2;
-            int sw = w / 2 - 5;
+            int sw = Math.max(40, w / 2 - 5);
             int sy = y + 5;
             int sh = 40;
             int nubW = 10;
-            float fClamped = (float) Math.max(0.0, Math.min(1.0, fraction));
             int rangeW = Math.max(1, sw - nubW);
-            float nubCenterXf = sx + nubW * 0.5f + fClamped * rangeW;
+            float nubCenterXf = sx + nubW * 0.5f + st.displayedFrac * rangeW;
 
             OsuUiRenderer.drawRoundedRect(g, sx, sy, sw, sh, 5, OSU_BG5);
-            float fillWf = nubCenterXf - sx;
-            if (fillWf >= 4.0f) {
-                OsuUiRenderer.drawRoundedRectF(g, sx, sy, fillWf, sh, 5.0f, OSU_LIGHT4);
-            }
+            float fillWf = Math.max(nubW * 0.5f, Math.min(sw, nubCenterXf - sx));
+            OsuUiRenderer.drawLeftRoundedRectF(g, sx, sy, fillWf, sh, 5.0f, OSU_LIGHT4);
 
-            double defClamped = Math.max(0.0, Math.min(1.0, defaultFraction));
-            float defXf = sx + nubW * 0.5f + (float) (defClamped * rangeW) - 2.0f;
-            int defH = isDefaultVal ? 28 : 6;
-            OsuUiRenderer.drawPillF(g, defXf, sy + (sh - defH) * 0.5f, 4.0f, defH, 0x66DFD9F2);
-
-            int nubColor = (hover || draggingSlider == sliderId) ? OSU_COLOUR1 : 0xFF8A5AE8;
+            int nubColor = lerpColor(0xFF8A5AE8, OSU_COLOUR1, st.nubColorT);
             OsuUiRenderer.drawPillF(g, nubCenterXf - nubW * 0.5f, sy, nubW, sh, nubColor);
 
-            drawerSliders.add(new SliderHitbox(secIdx, sliderId, sx, sy, sw, sh));
+            // Draw default-value indicator ON TOP of the nub so its glowing vertical slit stays visible at default
+            double defClamped = Math.max(0.0, Math.min(1.0, defaultFraction));
+            float defXf = sx + nubW * 0.5f + (float) (defClamped * rangeW) - 2.0f;
+            int defColor = lerpColor(0x5CE5E0F5, 0xCCFFFFFF, st.nubColorT);
+            OsuUiRenderer.drawPillF(g, defXf, sy + (sh - st.defaultLineH) * 0.5f, 4.0f, st.defaultLineH, defColor);
+
+            if (canInteract && (dragging || (mouseInView && isInside(mouseX, mouseY, sx, sy, sw, sh)))) {
+                sliderTooltipActive = true;
+                sliderTooltipX = nubCenterXf;
+                sliderTooltipY = sy - sliderCurScrollSub - 6.0f;
+                sliderTooltipText = valueText;
+            }
+
+            drawerSliders.add(new SliderHitbox(
+                    secIdx, sliderId,
+                    x, y, w, h,
+                    sx, sy, sw, sh,
+                    nubCenterXf,
+                    defaultFraction
+            ));
         }
         return y + h;
     }
@@ -2599,6 +2793,140 @@ public class DttdrtMainScreen extends Screen {
             }
         }
         OsuSoundEngine.playSliderTick(norm);
+    }
+
+    private String getSliderRawNumberText(int sliderId, ModConfig cfg) {
+        return switch (sliderId) {
+            case 1 -> Integer.toString(cfg.gemstoneEspRadius);
+            case 2 -> Integer.toString(cfg.gemstoneEspScanIntervalMs);
+            case 3 -> Long.toString(Math.round((cfg.backgroundDarkness / 255.0) * 100.0));
+            case 4 -> Long.toString(Math.round((cfg.uiPanelOpacity / 255.0) * 100.0));
+            case 5 -> String.format(Locale.ROOT, "%.2f", cfg.bgScale);
+            case 6 -> Integer.toString(cfg.bgOffsetX);
+            case 7 -> Integer.toString(cfg.bgOffsetY);
+            case 8 -> String.format(Locale.ROOT, "%.2f", cfg.marketHudScale);
+            case 9 -> String.format(Locale.ROOT, "%.2f", cfg.freecamSpeed);
+            case 10 -> String.format(Locale.ROOT, "%.1f", cfg.chromaSpeed);
+            case 11 -> Integer.toString(Math.round(cfg.chromaSize));
+            case 12 -> Integer.toString(Math.round(cfg.chromaSaturation * 100.0f));
+            default -> "";
+        };
+    }
+
+    private boolean applySliderDirectValue(int sliderId, double val, ModConfig cfg) {
+        if (Double.isNaN(val) || Double.isInfinite(val)) return false;
+        double norm = 0.0;
+        switch (sliderId) {
+            case 1 -> {
+                cfg.gemstoneEspRadius = (int) Math.max(1L, Math.min(500L, Math.round(val)));
+                norm = (cfg.gemstoneEspRadius - 1) / 499.0;
+            }
+            case 2 -> {
+                int ms = (int) Math.max(100L, Math.min(5000L, Math.round(val)));
+                cfg.gemstoneEspScanIntervalMs = Math.max(100, Math.min(5000, ((ms + 25) / 50) * 50));
+                norm = (cfg.gemstoneEspScanIntervalMs - 100) / 4900.0;
+            }
+            case 3 -> {
+                int pct = (int) Math.max(0L, Math.min(95L, Math.round(val)));
+                cfg.backgroundDarkness = Math.min(242, (int) Math.round((pct / 100.0) * 255.0));
+                norm = cfg.backgroundDarkness / 242.0;
+            }
+            case 4 -> {
+                int pct = (int) Math.max(16L, Math.min(96L, Math.round(val)));
+                cfg.uiPanelOpacity = Math.max(40, Math.min(245, (int) Math.round((pct / 100.0) * 255.0)));
+                norm = (cfg.uiPanelOpacity - 40) / 205.0;
+            }
+            case 5 -> {
+                cfg.bgScale = (float) Math.max(0.25, Math.min(3.00, Math.round(val * 100.0) / 100.0));
+                norm = (cfg.bgScale - 0.25) / 2.75;
+            }
+            case 6 -> {
+                cfg.bgOffsetX = (int) Math.max(-300L, Math.min(300L, Math.round(val)));
+                norm = (cfg.bgOffsetX + 300) / 600.0;
+            }
+            case 7 -> {
+                cfg.bgOffsetY = (int) Math.max(-300L, Math.min(300L, Math.round(val)));
+                norm = (cfg.bgOffsetY + 300) / 600.0;
+            }
+            case 8 -> {
+                cfg.marketHudScale = (float) Math.max(0.60, Math.min(1.50, Math.round(val * 20.0) / 20.0));
+                norm = (cfg.marketHudScale - 0.60) / 0.90;
+            }
+            case 9 -> {
+                cfg.freecamSpeed = (float) Math.max(0.25, Math.min(6.00, Math.round(val * 20.0) / 20.0));
+                norm = (cfg.freecamSpeed - 0.25) / 5.75;
+            }
+            case 10 -> {
+                cfg.chromaSpeed = (float) Math.max(0.5, Math.min(20.0, Math.round(val * 10.0) / 10.0));
+                norm = (cfg.chromaSpeed - 0.5) / 19.5;
+            }
+            case 11 -> {
+                cfg.chromaSize = (int) Math.max(5L, Math.min(100L, Math.round(val)));
+                norm = (cfg.chromaSize - 5.0) / 95.0;
+            }
+            case 12 -> {
+                int pct = (int) Math.max(0L, Math.min(100L, Math.round(val)));
+                cfg.chromaSaturation = pct / 100.0f;
+                norm = cfg.chromaSaturation;
+            }
+            default -> {
+                return false;
+            }
+        }
+        OsuSoundEngine.playSliderTick(norm);
+        return true;
+    }
+
+    private void resetSliderToDefault(int sliderId, double defaultFraction, ModConfig cfg) {
+        applySliderFraction(sliderId, defaultFraction, cfg);
+        SliderAnimState st = sliderAnimStates.get(sliderId);
+        if (st != null) {
+            st.commitFlashStartMs = System.currentTimeMillis();
+        }
+        OsuSoundEngine.playDefaultSelect();
+        ModConfig.save();
+    }
+
+    private void stepSlider(int sliderId, int dir, boolean fast, ModConfig cfg) {
+        int mult = fast ? 5 : 1;
+        double cur;
+        try {
+            cur = Double.parseDouble(getSliderRawNumberText(sliderId, cfg));
+        } catch (NumberFormatException ignored) {
+            return;
+        }
+        double delta = switch (sliderId) {
+            case 2 -> 50.0;
+            case 5, 8, 9 -> 0.05;
+            case 6, 7 -> 5.0;
+            case 10 -> 0.1;
+            default -> 1.0;
+        };
+        applySliderDirectValue(sliderId, cur + dir * delta * mult, cfg);
+        OsuSoundEngine.resetSliderTickState();
+        ModConfig.save();
+    }
+
+    private void commitSliderEdit(ModConfig cfg) {
+        if (editingSliderId == 0) return;
+        int id = editingSliderId;
+        SliderAnimState st = sliderAnimStates.get(id);
+        boolean ok = false;
+        try {
+            double parsed = Double.parseDouble(sliderEditText.trim());
+            ok = applySliderDirectValue(id, parsed, cfg);
+        } catch (NumberFormatException ignored) {
+        }
+        if (ok) {
+            if (st != null) st.commitFlashStartMs = System.currentTimeMillis();
+            editingSliderId = 0;
+            sliderEditSelectAll = false;
+            ModConfig.save();
+            OsuSoundEngine.playKeyConfirm();
+        } else {
+            if (st != null) st.errorFlashStartMs = System.currentTimeMillis();
+            OsuSoundEngine.playKeyInvalid();
+        }
     }
 
     private static int lerpColor(int c1, int c2, float t) {
@@ -3590,6 +3918,23 @@ public class DttdrtMainScreen extends Screen {
         MarketState state = MarketState.getInstance();
         boolean searching = settingsSearchText != null && !settingsSearchText.trim().isEmpty();
 
+        if (editingSliderId != 0) {
+            boolean clickedSameEdit = false;
+            for (SliderHitbox s : drawerSliders) {
+                if (s.id == editingSliderId && isInside(vx, vy, s.cardX, s.cardY, s.cardW, s.cardH)) {
+                    clickedSameEdit = true;
+                    break;
+                }
+            }
+            if (!clickedSameEdit) {
+                commitSliderEdit(cfg);
+                if (editingSliderId != 0) {
+                    editingSliderId = 0;
+                    sliderEditSelectAll = false;
+                }
+            }
+        }
+
         // 1. Inside 570px osu!lazer Drawer
         if (vx >= 0 && vx <= DRAWER_W) {
             if (vx <= SIDEBAR_W) {
@@ -3601,12 +3946,14 @@ public class DttdrtMainScreen extends Screen {
                         lockedFocusSectionIdx = i;
                         scrollTarget = Math.max(0.0, Math.min(drawerMaxScroll, sectionStartY[i]));
                         focusedInput = 0;
+                        focusedSliderId = 0;
                         OsuSoundEngine.playSidebarSelect();
                         return true;
                     }
                     btnY += btnH;
                 }
                 focusedInput = 0;
+                focusedSliderId = 0;
                 return true;
             }
 
@@ -3656,11 +4003,37 @@ public class DttdrtMainScreen extends Screen {
             }
 
             for (SliderHitbox s : drawerSliders) {
-                if ((searching || s.sectionIdx == activeSectionIdx) && isInside(vx, vy, s.x, s.y, s.w, s.h)) {
+                if (!(searching || s.sectionIdx == activeSectionIdx)) {
+                    continue;
+                }
+                if (isInside(vx, vy, s.trackX, s.trackY, s.trackW, s.trackH)) {
+                    focusedSliderId = s.id;
+                    focusedInput = 0;
+                    editingSliderId = 0;
+                    long now = System.currentTimeMillis();
+                    SliderAnimState st = sliderAnimStates.get(s.id);
+                    boolean onNub = Math.abs(vx - s.nubCenterX) <= 8.0;
+                    if (st != null && onNub && (now - st.lastNubClickMs) <= 350L) {
+                        st.lastNubClickMs = 0L;
+                        resetSliderToDefault(s.id, s.defaultFraction, cfg);
+                        return true;
+                    }
+                    if (st != null) {
+                        st.lastNubClickMs = onNub ? now : 0L;
+                    }
                     draggingSlider = s.id;
-                    double frac = Math.max(0.0, Math.min(1.0, (vx - s.x) / (double) s.w));
+                    double frac = Math.max(0.0, Math.min(1.0, (vx - (s.trackX + 5.0)) / Math.max(1.0, s.trackW - 10.0)));
                     applySliderFraction(s.id, frac, cfg);
                     ModConfig.save();
+                    return true;
+                }
+                if (isInside(vx, vy, s.cardX, s.cardY, Math.max(1, s.trackX - s.cardX), s.cardH)) {
+                    focusedSliderId = s.id;
+                    focusedInput = 0;
+                    editingSliderId = s.id;
+                    sliderEditText = getSliderRawNumberText(s.id, cfg);
+                    sliderEditSelectAll = true;
+                    OsuSoundEngine.playDefaultSelect();
                     return true;
                 }
             }
@@ -4071,6 +4444,11 @@ public class DttdrtMainScreen extends Screen {
         boolean ctrl = input.hasControlDown();
 
         if (input.isEscape()) {
+            if (editingSliderId != 0) {
+                editingSliderId = 0;
+                sliderEditSelectAll = false;
+                return true;
+            }
             if (focusedInput == 7) {
                 if (!settingsSearchText.isEmpty()) {
                     settingsSearchText = "";
@@ -4082,9 +4460,70 @@ public class DttdrtMainScreen extends Screen {
             } else if (focusedInput != 0) {
                 focusedInput = 0;
                 return true;
+            } else if (focusedSliderId != 0) {
+                focusedSliderId = 0;
+                return true;
             }
             this.onClose();
             return true;
+        }
+
+        if (editingSliderId != 0) {
+            ModConfig cfg = ModConfig.getInstance();
+            if (input.isSelectAll()) {
+                sliderEditSelectAll = true;
+                OsuSoundEngine.playKeySelectAll();
+                return true;
+            }
+            if (input.isPaste() && this.minecraft != null) {
+                String clip = this.minecraft.keyboardHandler.getClipboard();
+                if (clip != null && !clip.isEmpty()) {
+                    StringBuilder filtered = new StringBuilder();
+                    for (int i = 0; i < clip.length(); i++) {
+                        char c = clip.charAt(i);
+                        if (Character.isDigit(c) || c == '.' || c == '-') filtered.append(c);
+                    }
+                    if (filtered.length() > 0) {
+                        if (sliderEditSelectAll) {
+                            sliderEditText = "";
+                            sliderEditSelectAll = false;
+                        }
+                        String next = sliderEditText + filtered;
+                        sliderEditText = next.length() > 10 ? next.substring(0, 10) : next;
+                        OsuSoundEngine.playKeyAdd(filtered.charAt(0));
+                    } else {
+                        OsuSoundEngine.playKeyInvalid();
+                    }
+                }
+                return true;
+            }
+            if (key == InputConstants.KEY_BACKSPACE || key == InputConstants.KEY_DELETE) {
+                if (sliderEditSelectAll) {
+                    sliderEditText = "";
+                    sliderEditSelectAll = false;
+                    OsuSoundEngine.playKeyDelete();
+                } else if (!sliderEditText.isEmpty()) {
+                    sliderEditText = sliderEditText.substring(0, sliderEditText.length() - 1);
+                    OsuSoundEngine.playKeyDelete();
+                }
+                return true;
+            }
+            if (input.isConfirmation()) {
+                commitSliderEdit(cfg);
+                return true;
+            }
+            return true;
+        }
+
+        if (focusedSliderId != 0 && focusedInput == 0) {
+            if (key == InputConstants.KEY_LEFT) {
+                stepSlider(focusedSliderId, -1, input.hasShiftDown(), ModConfig.getInstance());
+                return true;
+            }
+            if (key == InputConstants.KEY_RIGHT) {
+                stepSlider(focusedSliderId, 1, input.hasShiftDown(), ModConfig.getInstance());
+                return true;
+            }
         }
 
         if (focusedInput == 7) {
@@ -4311,6 +4750,32 @@ public class DttdrtMainScreen extends Screen {
             return super.charTyped(input);
         }
 
+        if (editingSliderId != 0) {
+            StringBuilder filtered = new StringBuilder();
+            for (int i = 0; i < chars.length(); i++) {
+                char c = chars.charAt(i);
+                if (Character.isDigit(c) || c == '-' || c == '.') {
+                    filtered.append(c);
+                }
+            }
+            if (filtered.length() > 0) {
+                if (sliderEditSelectAll) {
+                    sliderEditText = "";
+                    sliderEditSelectAll = false;
+                }
+                if (sliderEditText.length() < 10) {
+                    String next = sliderEditText + filtered;
+                    sliderEditText = next.length() > 10 ? next.substring(0, 10) : next;
+                    OsuSoundEngine.playKeyAdd(filtered.charAt(0));
+                } else {
+                    OsuSoundEngine.playKeyInvalid();
+                }
+            } else {
+                OsuSoundEngine.playKeyInvalid();
+            }
+            return true;
+        }
+
         if (focusedInput == 7) {
             settingsSearchText += chars;
             searchLastCharMs = System.currentTimeMillis();
@@ -4400,6 +4865,9 @@ public class DttdrtMainScreen extends Screen {
     public void removed() {
         capturingKeybindId = 0;
         draggingSlider = 0;
+        focusedSliderId = 0;
+        editingSliderId = 0;
+        sliderEditSelectAll = false;
         draggingDrawerScrollbar = false;
         draggingMarketScrollbar = false;
         dragToggleActive = false;
@@ -4410,7 +4878,7 @@ public class DttdrtMainScreen extends Screen {
     }
 
     private void syncNativeTextInput() {
-        boolean shouldEnable = !closingDrawer && capturingKeybindId == 0 && focusedInput != 0;
+        boolean shouldEnable = !closingDrawer && capturingKeybindId == 0 && (focusedInput != 0 || editingSliderId != 0);
         if (shouldEnable != nativeTextInputActive) {
             applyNativeTextInput(shouldEnable);
         }

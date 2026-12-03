@@ -66,7 +66,7 @@ public final class UpdateChecker {
 
     private static volatile boolean updateAvailable = false;
     private static volatile boolean stagedUpdateReady = false;
-    private static volatile String currentVersion = "1.1.6";
+    private static volatile String currentVersion = "1.1.8";
     private static volatile String latestVersion = "";
     private static volatile String latestPageUrl = REPO_URL;
     private static volatile Path stagedOldJar = null;
@@ -410,9 +410,9 @@ public final class UpdateChecker {
             return FabricLoader.getInstance()
                     .getModContainer(DttdrtAddons.MOD_ID)
                     .map(c -> c.getMetadata().getVersion().getFriendlyString())
-                    .orElse("1.1.6");
+                    .orElse("1.1.8");
         } catch (Throwable ignored) {
-            return "1.1.6";
+            return "1.1.8";
         }
     }
 
@@ -545,7 +545,7 @@ public final class UpdateChecker {
                     ver = extractVersion(assetName);
                 }
                 String lower = assetName.toLowerCase(Locale.ROOT);
-                if (lower.startsWith("dttdrtaddons-") && lower.endsWith(suffix)) {
+                if (lower.startsWith("dttdrtaddons-") && !lower.contains("nowhitelist") && lower.endsWith(suffix)) {
                     String dlUrl = getString(assetObj, "browser_download_url");
                     long size = getLong(assetObj, "size", -1L);
                     String sha256 = extractSha256(getString(assetObj, "digest"));

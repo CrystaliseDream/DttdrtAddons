@@ -253,5 +253,12 @@
   "dttdrtaddons.editor.ch_map.hint": "Drag to move  |  Mouse Wheel to zoom  |  R to reset  |  ESC / Done to save",
 
   "dttdrtaddons.hud.ch_map.nucleus": "Crystal Nucleus",
-  "dttdrtaddons.hud.freecam": "FreeCam  %.2fx"
+  "dttdrtaddons.hud.freecam": "FreeCam  %.2fx",
+  "dttdrtaddons.custom.hide_armor_header": "Hide Armor",
+  "dttdrtaddons.custom.hide_armor_enable": "Enable Hide Armor",
+  "dttdrtaddons.custom.hide_armor_self_only": "Self Only (Disable for All Players)",
+  "dttdrtaddons.custom.hide_armor_helmet": "Hide Helmet / Skull",
+  "dttdrtaddons.custom.hide_armor_chestplate": "Hide Chestplate",
+  "dttdrtaddons.custom.hide_armor_leggings": "Hide Leggings",
+  "dttdrtaddons.custom.hide_armor_boots": "Hide Boots"
 }

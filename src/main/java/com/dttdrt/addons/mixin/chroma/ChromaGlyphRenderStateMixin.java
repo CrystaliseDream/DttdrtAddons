@@ -16,9 +16,9 @@ public abstract class ChromaGlyphRenderStateMixin {
     @Shadow
     public abstract TextRenderable renderable();
 
-    @Inject(method = "pipeline", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "pipeline", at = @At("RETURN"), cancellable = true)
     private void dttdrt$overrideGlyphPipeline(CallbackInfoReturnable<RenderPipeline> cir) {
-        RenderPipeline override = ChromaRenderState.resolveGlyphPipeline(this.renderable());
+        RenderPipeline override = ChromaRenderState.resolveGlyphPipeline(this.renderable(), cir.getReturnValue());
         if (override != null) {
             cir.setReturnValue(override);
         }

@@ -225,7 +225,7 @@ public final class GuiBatchHelper {
         public QuadCollector(int initialQuadCapacity) {
             int cap = Math.max(4, initialQuadCapacity);
             this.coords = new float[cap * 16];
-            this.colors = new int[cap];
+            this.colors = new int[cap * 2];
         }
 
         public void reset() {
@@ -238,14 +238,26 @@ public final class GuiBatchHelper {
 
         public void addRect(float x0, float y0, float x1, float y1,
                             float u0, float v0, float u1, float v1, int argb) {
-            if (((argb >>> 24) & 0xFF) == 0 || x1 <= x0 || y1 <= y0) return;
-            addFreeQuad(x0, y0, x0, y1, x1, y1, x1, y0, u0, v0, u1, v1, argb);
+            addVerticalGradientRect(x0, y0, x1, y1, u0, v0, u1, v1, argb, argb);
+        }
+
+        public void addVerticalGradientRect(float x0, float y0, float x1, float y1,
+                                            float u0, float v0, float u1, float v1, int topArgb, int botArgb) {
+            if ((((topArgb >>> 24) & 0xFF) == 0 && ((botArgb >>> 24) & 0xFF) == 0)
+                    || x1 <= x0 || y1 <= y0) return;
+            addFreeQuadGradient(x0, y0, x0, y1, x1, y1, x1, y0, u0, v0, u1, v1, topArgb, botArgb);
         }
 
         public void addFreeQuad(float x0, float y0, float x1, float y1,
                                 float x2, float y2, float x3, float y3,
                                 float u0, float v0, float u1, float v1, int argb) {
-            if (((argb >>> 24) & 0xFF) == 0) return;
+            addFreeQuadGradient(x0, y0, x1, y1, x2, y2, x3, y3, u0, v0, u1, v1, argb, argb);
+        }
+
+        public void addFreeQuadGradient(float x0, float y0, float x1, float y1,
+                                        float x2, float y2, float x3, float y3,
+                                        float u0, float v0, float u1, float v1, int topArgb, int botArgb) {
+            if (((topArgb >>> 24) & 0xFF) == 0 && ((botArgb >>> 24) & 0xFF) == 0) return;
             ensureCapacity(quadCount + 1);
             int base = quadCount * 16;
             // Winding order matching BlitRenderState: TL -> BL -> BR -> TR
@@ -253,7 +265,8 @@ public final class GuiBatchHelper {
             coords[base + 4]  = x1; coords[base + 5]  = y1; coords[base + 6]  = u0; coords[base + 7]  = v1;
             coords[base + 8]  = x2; coords[base + 9]  = y2; coords[base + 10] = u1; coords[base + 11] = v1;
             coords[base + 12] = x3; coords[base + 13] = y3; coords[base + 14] = u1; coords[base + 15] = v0;
-            colors[quadCount] = argb;
+            colors[quadCount * 2]     = topArgb;
+            colors[quadCount * 2 + 1] = botArgb;
             quadCount++;
 
             minX = Math.min(minX, Math.min(Math.min(x0, x1), Math.min(x2, x3)));
@@ -267,13 +280,14 @@ public final class GuiBatchHelper {
         }
 
         private void ensureCapacity(int targetQuads) {
-            if (targetQuads <= colors.length) return;
-            int newCap = Math.max(targetQuads, colors.length * 2);
+            int curCap = colors.length / 2;
+            if (targetQuads <= curCap) return;
+            int newCap = Math.max(targetQuads, curCap * 2);
             float[] nc = new float[newCap * 16];
             System.arraycopy(coords, 0, nc, 0, quadCount * 16);
             coords = nc;
-            int[] ncol = new int[newCap];
-            System.arraycopy(colors, 0, ncol, 0, quadCount);
+            int[] ncol = new int[newCap * 2];
+            System.arraycopy(colors, 0, ncol, 0, quadCount * 2);
             colors = ncol;
         }
 
@@ -284,7 +298,7 @@ public final class GuiBatchHelper {
         }
 
         private int[] trimColors() {
-            int[] out = new int[quadCount];
+            int[] out = new int[quadCount * 2];
             System.arraycopy(colors, 0, out, 0, out.length);
             return out;
         }
@@ -304,16 +318,17 @@ public final class GuiBatchHelper {
         @Override
         public void buildVertices(VertexConsumer consumer) {
             for (int q = 0; q < quadCount; q++) {
-                int c = colors[q];
+                int cTop = colors[q * 2];
+                int cBot = colors[q * 2 + 1];
                 int base = q * 16;
                 consumer.addVertexWith2DPose(pose, coords[base], coords[base + 1])
-                        .setUv(coords[base + 2], coords[base + 3]).setColor(c);
+                        .setUv(coords[base + 2], coords[base + 3]).setColor(cTop);
                 consumer.addVertexWith2DPose(pose, coords[base + 4], coords[base + 5])
-                        .setUv(coords[base + 6], coords[base + 7]).setColor(c);
+                        .setUv(coords[base + 6], coords[base + 7]).setColor(cBot);
                 consumer.addVertexWith2DPose(pose, coords[base + 8], coords[base + 9])
-                        .setUv(coords[base + 10], coords[base + 11]).setColor(c);
+                        .setUv(coords[base + 10], coords[base + 11]).setColor(cBot);
                 consumer.addVertexWith2DPose(pose, coords[base + 12], coords[base + 13])
-                        .setUv(coords[base + 14], coords[base + 15]).setColor(c);
+                        .setUv(coords[base + 14], coords[base + 15]).setColor(cTop);
             }
         }
     }
