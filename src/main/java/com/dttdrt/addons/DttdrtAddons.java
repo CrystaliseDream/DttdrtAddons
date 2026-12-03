@@ -8,6 +8,7 @@ import com.dttdrt.addons.core.log.ModLogManager;
 import com.dttdrt.addons.core.update.UpdateChecker;
 import com.dttdrt.addons.features.combat.DamageTrackerFeature;
 import com.dttdrt.addons.features.custom.CustomNameFeature;
+import com.dttdrt.addons.features.custom.HideArmorFeature;
 import com.dttdrt.addons.features.freecam.FreeCamFeature;
 import com.dttdrt.addons.features.market.MarketMonitorFeature;
 import com.dttdrt.addons.features.mining.CorpseEspFeature;
@@ -24,6 +25,7 @@ import com.dttdrt.addons.features.nametag.NametagFeature;
 import com.dttdrt.addons.features.party.PartyVoteFeature;
 import com.dttdrt.addons.features.storage.StorageData;
 import com.dttdrt.addons.gui.DttdrtMainScreen;
+import com.dttdrt.addons.render.chroma.ChromaRenderPipelines;
 import com.dttdrt.addons.render.chroma.ChromaRenderState;
 import com.dttdrt.addons.util.NotificationUtils;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -31,6 +33,7 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.ChatFormatting;
@@ -62,6 +65,11 @@ public class DttdrtAddons implements ClientModInitializer {
         // 1. Initialize configuration, whitelist check, update check & sync full Skyblock item catalog in background
         ModConfig.load();
         ModLogManager.info("Init", "DttdrtAddons initializing (freecamKey=" + ModConfig.getInstance().freecamKey + ")");
+        try {
+            ChromaRenderPipelines.registerAll();
+        } catch (Throwable t) {
+            ModLogManager.error("Init", "Failed to pre-register chroma pipelines", t);
+        }
         WhitelistManager.checkAsync();
         UpdateChecker.checkAsync();
         ItemDatabase.syncFullCatalogAsync();
@@ -117,6 +125,7 @@ public class DttdrtAddons implements ClientModInitializer {
         FeatureManager.register(new PartyVoteFeature());
         FeatureManager.register(new NametagFeature());
         FeatureManager.register(new CustomNameFeature());
+        FeatureManager.register(new HideArmorFeature());
         FeatureManager.register(new FreeCamFeature());
         FeatureManager.register(new DamageTrackerFeature());
 
@@ -229,6 +238,7 @@ public class DttdrtAddons implements ClientModInitializer {
                 }
             }
 
+            WhitelistManager.tickConnectionMonitor(client);
             UpdateChecker.tickNotifyIfReady(client);
 
             // Always track zone/mineshaft state and tick active features when whitelisted
@@ -238,7 +248,8 @@ public class DttdrtAddons implements ClientModInitializer {
             }
         });
 
-        // 6. Shutdown hook to persist configurations, storage pages, profit trackers, and launch staged auto-update
+        // 6. Client stopping + shutdown hook to persist data and launch staged auto-update
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> UpdateChecker.launchStagedUpdateIfReady());
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             ModConfig.save();
             StorageData.getInstance().saveSync();

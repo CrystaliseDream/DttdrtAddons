@@ -1085,7 +1085,7 @@ public class ScathaProfitFeature implements Feature {
 
         long secs = ProfitDataStore.getInstance().getActiveSeconds(
                 ProfitDataStore.TRACKER_SCATHA, cfg.scathaProfitDisplayMode);
-        String timeStr = String.format("%02d:%02d", secs / 60, secs % 60);
+        String timeStr = NumberFormatUtils.formatDurationHms(secs);
         String statusSuffix = (!sessionActive && secs > 0) ? ModLang.tr("dttdrtaddons.hud.mining_profit.paused") : "";
         String leftMeta = ModLang.tr("dttdrtaddons.hud.mining_profit.time", timeStr, statusSuffix);
         graphics.text(mc.font, leftMeta, 6, curY, (!sessionActive && secs > 0) ? MiningItemTable.LEGACY_RED : MiningItemTable.LEGACY_GRAY);

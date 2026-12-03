@@ -97,11 +97,18 @@ public final class MiningItemTable {
             Map.entry("OPAL", 0xFFF2F2FA),
             Map.entry("SAPPHIRE", 0xFF288CF5),
             Map.entry("TOPAZ", 0xFFFCDE29),
-            Map.entry("ONYX", 0xFF9CA3AF),
+            Map.entry("ONYX", 0xFF1D1D21),
             Map.entry("AQUAMARINE", 0xFF28A0DC),
             Map.entry("CITRINE", 0xFFC8823C),
             Map.entry("PERIDOT", 0xFF46A53C),
             Map.entry("JASPER", 0xFFFF3CC8)
+    );
+
+    private static final Map<String, Integer> FIXED_ITEM_COLORS = Map.ofEntries(
+            Map.entry("TUNGSTEN", 0xFF9CA3AF),
+            Map.entry("ENCHANTED_TUNGSTEN", 0xFF9CA3AF),
+            Map.entry("UMBER", 0xFF7A4316),
+            Map.entry("ENCHANTED_UMBER", 0xFF7A4316)
     );
 
     private static final Map<String, Entry> BY_NAME = new HashMap<>();
@@ -197,6 +204,10 @@ public final class MiningItemTable {
     }
 
     private static int resolveDefaultColor(String key, String colorCode) {
+        if (key != null) {
+            Integer fixed = FIXED_ITEM_COLORS.get(key);
+            if (fixed != null) return fixed;
+        }
         if (key != null && key.endsWith("_GEM")) {
             String[] parts = key.split("_");
             if (parts.length == 3) {
@@ -339,6 +350,10 @@ public final class MiningItemTable {
     }
 
     public static int getColor(String key) {
+        if (key != null) {
+            Integer fixed = FIXED_ITEM_COLORS.get(key);
+            if (fixed != null) return fixed;
+        }
         Integer learned = LEARNED_COLORS.get(key);
         if (learned != null) return learned;
         Entry entry = getByKey(key);
@@ -399,7 +414,7 @@ public final class MiningItemTable {
     }
 
     private static void rememberRarityColor(String key, ItemStack stack) {
-        if (LEARNED_COLORS.containsKey(key) || (key != null && key.endsWith("_GEM"))) return;
+        if (key == null || LEARNED_COLORS.containsKey(key) || key.endsWith("_GEM") || FIXED_ITEM_COLORS.containsKey(key)) return;
         ItemLore lore = stack.get(DataComponents.LORE);
         if (lore != null) {
             List<Component> lines = lore.lines();

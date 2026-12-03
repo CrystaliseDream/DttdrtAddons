@@ -6,6 +6,7 @@ import com.mojang.blaze3d.buffers.GpuBufferSlice;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.systems.RenderPass;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.state.gui.GlyphRenderState;
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 import net.minecraft.network.chat.Style;
@@ -24,6 +25,7 @@ public final class ChromaRenderState {
     private static ChromaUniform chromaUniform;
     private static GpuBufferSlice chromaBufferSlice;
     private static boolean glyphIsChroma = false;
+    private static boolean chromaPipelineUsedThisFrame = false;
 
     private ChromaRenderState() {
     }
@@ -96,25 +98,32 @@ public final class ChromaRenderState {
         }
     }
 
-    public static RenderPipeline resolveGlyphPipeline(Object renderable) {
-        if (!isChromaFeatureActive()) {
+    public static RenderPipeline resolveGlyphPipeline(Object renderable, RenderPipeline original) {
+        if (!isChromaFeatureActive() || ChromaRenderPipelines.isChromaPipeline(original)) {
             return null;
         }
         if (renderable instanceof ChromaStyledAccess access) {
             Style style = access.dttdrt$getStyle();
             if (style != null && isChromaColor(style.getColor())) {
-                return ChromaRenderPipelines.getChromaText();
+                boolean grayscale = original == RenderPipelines.GUI_TEXT_INTENSITY;
+                RenderPipeline candidate = grayscale
+                        ? ChromaRenderPipelines.getChromaTextGrayscale()
+                        : ChromaRenderPipelines.getChromaText();
+                if (ChromaRenderPipelines.isPipelineAvailable(candidate)) {
+                    chromaPipelineUsedThisFrame = true;
+                    return candidate;
+                }
             }
         }
         return null;
     }
 
     public static RenderPipeline resolveGuiPipeline(GuiElementRenderState state, RenderPipeline original) {
-        if (!isChromaFeatureActive()) {
+        if (!isChromaFeatureActive() || ChromaRenderPipelines.isChromaPipeline(original)) {
             return original;
         }
         if (state instanceof GlyphRenderState glyphState) {
-            RenderPipeline override = resolveGlyphPipeline(glyphState.renderable());
+            RenderPipeline override = resolveGlyphPipeline(glyphState.renderable(), original);
             if (override != null) {
                 return override;
             }
@@ -123,9 +132,13 @@ public final class ChromaRenderState {
     }
 
     public static void computeChromaBufferSlice() {
-        if (!isChromaFeatureActive()) {
+        if ((!isChromaFeatureActive() && !chromaPipelineUsedThisFrame) || chromaBufferSlice != null) {
             return;
         }
+        writeChromaBufferSlice();
+    }
+
+    private static void writeChromaBufferSlice() {
         if (chromaUniform == null) {
             chromaUniform = new ChromaUniform();
         }
@@ -150,35 +163,36 @@ public final class ChromaRenderState {
     }
 
     /**
-     * Must only be called outside an active RenderPass (e.g. at RenderType.draw HEAD or executeDrawRange HEAD).
+     * Must only be called outside an active RenderPass (e.g. at RenderType.draw/prepare HEAD or executeDrawRange HEAD).
      */
     public static void ensureChromaBufferSlice() {
-        if (isChromaFeatureActive() && chromaBufferSlice == null) {
-            computeChromaBufferSlice();
+        if (chromaBufferSlice == null) {
+            writeChromaBufferSlice();
         }
     }
 
     public static void bindChromaUniform(RenderPass renderPass) {
-        if (!isChromaFeatureActive() || renderPass == null || chromaBufferSlice == null) {
+        if (renderPass == null || chromaBufferSlice == null) {
             return;
         }
         renderPass.setUniform(ChromaRenderPipelines.CHROMA_UNIFORM_NAME, chromaBufferSlice);
     }
 
     public static void bindChromaUniformIfPipelineMatches(RenderPass renderPass, RenderPipeline pipeline) {
-        if (!isChromaFeatureActive() || renderPass == null || pipeline == null) {
+        if (renderPass == null || pipeline == null) {
             return;
         }
-        if (pipeline == ChromaRenderPipelines.getChromaText()) {
+        if (ChromaRenderPipelines.isChromaPipeline(pipeline)) {
             bindChromaUniform(renderPass);
         }
     }
 
     public static void clearChromaUniforms() {
-        if (chromaUniform != null) {
+        if (chromaUniform != null && chromaBufferSlice != null) {
             chromaUniform.clear();
         }
         chromaBufferSlice = null;
         glyphIsChroma = false;
+        chromaPipelineUsedThisFrame = false;
     }
 }

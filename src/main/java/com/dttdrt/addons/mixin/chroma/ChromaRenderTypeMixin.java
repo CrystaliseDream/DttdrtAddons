@@ -33,7 +33,7 @@ public abstract class ChromaRenderTypeMixin implements RenderTypeNameAccess {
 
     @Inject(method = "draw", at = @At("HEAD"))
     private void dttdrt$prepareWorldChromaUniform(MeshData meshData, CallbackInfo ci) {
-        if (ChromaRenderState.isChromaFeatureActive() && this.pipeline() == ChromaRenderPipelines.getChromaText()) {
+        if (ChromaRenderPipelines.isChromaPipeline(this.pipeline())) {
             ChromaRenderState.ensureChromaBufferSlice();
         }
     }

@@ -1,6 +1,7 @@
 package com.dttdrt.addons.util;
 
 import java.text.DecimalFormat;
+import java.util.Locale;
 
 public class NumberFormatUtils {
     private static final DecimalFormat COMMA_FORMAT = new DecimalFormat("#,###");
@@ -47,6 +48,17 @@ public class NumberFormatUtils {
             return ONE_DECIMAL.format(number / 1_000.0) + "K";
         }
         return SHORT_FORMAT.format(number);
+    }
+
+    /**
+     * Formats duration in seconds as HH:MM:SS (hours expand beyond 2 digits when >= 100h).
+     */
+    public static String formatDurationHms(long totalSeconds) {
+        long safe = Math.max(0L, totalSeconds);
+        long hours = safe / 3600L;
+        long minutes = (safe % 3600L) / 60L;
+        long seconds = safe % 60L;
+        return String.format(Locale.ROOT, "%02d:%02d:%02d", hours, minutes, seconds);
     }
 
     /**

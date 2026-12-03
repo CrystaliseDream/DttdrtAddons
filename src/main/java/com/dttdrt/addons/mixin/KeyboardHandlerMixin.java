@@ -24,8 +24,8 @@ public class KeyboardHandlerMixin {
 
     @Inject(method = "charTyped", at = @At("HEAD"), cancellable = true)
     private void dttdrt$onCharTyped(long window, CharacterEvent input, CallbackInfo ci) {
-        if (this.minecraft == null || this.minecraft.getWindow() == null) return;
-        if (window != 0L && window != this.minecraft.getWindow().handle()) return;
+        if (this.minecraft == null || this.minecraft.getWindow() == null || this.minecraft.gui == null) return;
+        if (window == 0L || window != this.minecraft.getWindow().handle()) return;
         Screen screen = this.minecraft.screen;
         if (screen instanceof CustomGuiHost host) {
             CustomGui custom = host.dttdrt$getCustomGui();
@@ -37,8 +37,8 @@ public class KeyboardHandlerMixin {
 
     @Inject(method = "keyPress", at = @At("HEAD"), cancellable = true)
     private void dttdrt$onKeyPress(long window, int action, KeyEvent input, CallbackInfo ci) {
-        if (this.minecraft == null || this.minecraft.getWindow() == null) return;
-        if (window != 0L && window != this.minecraft.getWindow().handle()) return;
+        if (this.minecraft == null || this.minecraft.getWindow() == null || this.minecraft.gui == null) return;
+        if (window == 0L || window != this.minecraft.getWindow().handle()) return;
 
         if (action == 1 && this.minecraft.screen == null) {
             DttdrtAddons.handleInGameKeyPress(input);

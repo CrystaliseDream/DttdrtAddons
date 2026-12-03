@@ -613,7 +613,7 @@ public class StorageOverlayScreen extends Screen {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null) return;
         mc.schedule(() -> {
-            Screen cur = mc.screen;
+            Screen cur = mc.gui != null ? mc.screen : null;
             if (cur instanceof AbstractContainerScreen<?> acs
                     && StorageBackingHandle.fromScreen(acs) instanceof StorageBackingHandle.Overview
                     && acs instanceof CustomGuiHost host) {
@@ -767,7 +767,7 @@ public class StorageOverlayScreen extends Screen {
     @Override
     public boolean shouldCloseOnEsc() {
         Minecraft mc = Minecraft.getInstance();
-        return mc != null && this == mc.screen;
+        return mc != null && mc.gui != null && this == mc.screen;
     }
 
     private void setSearchText(String text) {

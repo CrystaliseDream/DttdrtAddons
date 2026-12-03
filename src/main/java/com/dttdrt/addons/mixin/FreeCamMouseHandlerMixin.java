@@ -22,7 +22,7 @@ public class FreeCamMouseHandlerMixin {
 
     @Inject(method = "onScroll(JDD)V", at = @At("HEAD"), cancellable = true)
     private void dttdrt$onScroll(long window, double horizontal, double vertical, CallbackInfo ci) {
-        if (!FreeCamFeature.isActive() || this.minecraft == null || this.minecraft.getWindow() == null) {
+        if (!FreeCamFeature.isActive() || this.minecraft == null || this.minecraft.getWindow() == null || this.minecraft.gui == null) {
             return;
         }
         if (window != this.minecraft.getWindow().handle() || this.minecraft.screen != null) {

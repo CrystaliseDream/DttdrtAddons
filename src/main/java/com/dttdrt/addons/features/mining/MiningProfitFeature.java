@@ -1357,7 +1357,7 @@ public class MiningProfitFeature implements Feature {
         curY += 11;
 
         long secs = activityTracker.getActiveSeconds(cfg.miningProfitDisplayMode);
-        String timeStr = String.format("%02d:%02d", secs / 60, secs % 60);
+        String timeStr = NumberFormatUtils.formatDurationHms(secs);
         String statusSuffix = activityTracker.isManuallyPaused()
                 ? ModLang.tr("dttdrtaddons.hud.mining_profit.paused")
                 : (!activityTracker.isCounting() && secs > 0 ? ModLang.tr("dttdrtaddons.hud.mining_profit.idle") : "");

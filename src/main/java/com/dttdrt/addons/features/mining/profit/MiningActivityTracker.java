@@ -47,7 +47,7 @@ public final class MiningActivityTracker {
     }
 
     public synchronized void onStrongSignal(Minecraft mc) {
-        if (mc == null || mc.screen != null) {
+        if (mc == null || mc.gui == null || mc.screen != null) {
             return;
         }
 

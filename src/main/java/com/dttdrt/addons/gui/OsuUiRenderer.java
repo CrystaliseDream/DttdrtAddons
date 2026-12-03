@@ -47,6 +47,7 @@ public class OsuUiRenderer {
     private static final int ICON_MARKET_X = 76, ICON_Y = 212, ICON_SZ = 80;
     private static final int ICON_MINING_X = 164;
     private static final int ICON_CUSTOM_X = 252;
+    private static final int ICON_UNDO_X = 340;
 
     private static boolean initialized = false;
     private static DynamicTexture uiAtlasTexture;
@@ -57,6 +58,11 @@ public class OsuUiRenderer {
         initialized = true;
         try {
             NativeImage atlas = new NativeImage(NativeImage.Format.RGBA, ATLAS_SIZE, ATLAS_SIZE, true);
+            for (int y = 0; y < ATLAS_SIZE; y++) {
+                for (int x = 0; x < ATLAS_SIZE; x++) {
+                    atlas.setPixel(x, y, 0x00FFFFFF);
+                }
+            }
 
             for (int y = WHITE_Y; y < WHITE_Y + WHITE_H; y++) {
                 for (int x = WHITE_X; x < WHITE_X + WHITE_W; x++) {
@@ -113,6 +119,7 @@ public class OsuUiRenderer {
             blitToAtlas(atlas, createMarketIcon(), ICON_MARKET_X, ICON_Y);
             blitToAtlas(atlas, createMiningIcon(), ICON_MINING_X, ICON_Y);
             blitToAtlas(atlas, createCustomIcon(), ICON_CUSTOM_X, ICON_Y);
+            blitToAtlas(atlas, createUndoIcon(), ICON_UNDO_X, ICON_Y);
 
             GpuSampler linearSampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
             uiAtlasTexture = new DynamicTexture(() -> "dttdrt_osu_ui_atlas", atlas) {
@@ -133,7 +140,7 @@ public class OsuUiRenderer {
             int row = y * w;
             for (int x = 0; x < w; x++) {
                 int a = (pixels[row + x] >>> 24) & 0xFF;
-                atlas.setPixel(dstX + x, dstY + y, a == 0 ? 0 : (a << 24) | 0x00FFFFFF);
+                atlas.setPixel(dstX + x, dstY + y, (a << 24) | 0x00FFFFFF);
             }
         }
     }
@@ -183,6 +190,23 @@ public class OsuUiRenderer {
             float y2 = (float) (40 + Math.sin(ang) * 26);
             g.draw(new Line2D.Float(x1, y1, x2, y2));
         }
+        g.dispose();
+        return img;
+    }
+
+    private static BufferedImage createUndoIcon() {
+        BufferedImage img = new BufferedImage(ICON_SZ, ICON_SZ, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = aa(img);
+        g.setColor(Color.WHITE);
+        g.setStroke(new BasicStroke(6.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        // Circular counter-clockwise undo arc (~260 deg)
+        g.draw(new java.awt.geom.Arc2D.Float(18f, 18f, 44f, 44f, 155f, -265f, java.awt.geom.Arc2D.OPEN));
+        // Arrowhead at top-left end of arc (~155 deg, near x=20, y=31)
+        GeneralPath head = new GeneralPath();
+        head.moveTo(11f, 24f);
+        head.lineTo(18f, 36f);
+        head.lineTo(31f, 30f);
+        g.draw(head);
         g.dispose();
         return img;
     }
@@ -261,6 +285,112 @@ public class OsuUiRenderer {
 
     public static void drawRoundedRectF(GuiGraphicsExtractor g, float x, float y, float w, float h, float radius, int argb) {
         drawNineSlice(g, ROUNDED_X, ROUNDED_Y, x, y, w, h, radius, argb, true);
+    }
+
+    public static void drawRoundedGradientRect(GuiGraphicsExtractor g, float x, float y, float w, float h,
+                                               float radius, int topArgb, int botArgb) {
+        if (w <= 0f || h <= 0f || (((topArgb >>> 24) & 0xFF) == 0 && ((botArgb >>> 24) & 0xFF) == 0)) return;
+        if (topArgb == botArgb) {
+            drawRoundedRectF(g, x, y, w, h, radius, topArgb);
+            return;
+        }
+        ensureInitialized();
+
+        float r = Math.max(1f, Math.min(radius, Math.min(w, h) * 0.5f));
+        float midW = Math.max(0f, w - r * 2f);
+        float midH = Math.max(0f, h - r * 2f);
+        int c = BOX_CORNER;
+
+        float uL0 = ROUNDED_X / (float) ATLAS_SIZE;
+        float uL1 = (ROUNDED_X + c) / (float) ATLAS_SIZE;
+        float uR0 = (ROUNDED_X + BOX_TEX - c) / (float) ATLAS_SIZE;
+        float uR1 = (ROUNDED_X + BOX_TEX) / (float) ATLAS_SIZE;
+
+        float vT0 = ROUNDED_Y / (float) ATLAS_SIZE;
+        float vT1 = (ROUNDED_Y + c) / (float) ATLAS_SIZE;
+        float vB0 = (ROUNDED_Y + BOX_TEX - c) / (float) ATLAS_SIZE;
+        float vB1 = (ROUNDED_Y + BOX_TEX) / (float) ATLAS_SIZE;
+
+        float tTop = Math.min(1f, r / h);
+        float tBot = Math.max(0f, (h - r) / h);
+        int cMidTop = lerpColor(topArgb, botArgb, tTop);
+        int cMidBot = lerpColor(topArgb, botArgb, tBot);
+
+        if (uiTextureSetup != null) {
+            boolean scoped = GuiBatchHelper.isScopeActive();
+            GuiBatchHelper.QuadCollector qc = scoped
+                    ? GuiBatchHelper.getUiCollector(g, uiTextureSetup)
+                    : GuiBatchHelper.getScratchCollector();
+
+            qc.addVerticalGradientRect(x, y, x + r, y + r, uL0, vT0, uL1, vT1, topArgb, cMidTop);
+            qc.addVerticalGradientRect(x + w - r, y, x + w, y + r, uR0, vT0, uR1, vT1, topArgb, cMidTop);
+            qc.addVerticalGradientRect(x, y + h - r, x + r, y + h, uL0, vB0, uL1, vB1, cMidBot, botArgb);
+            qc.addVerticalGradientRect(x + w - r, y + h - r, x + w, y + h, uR0, vB0, uR1, vB1, cMidBot, botArgb);
+            if (midW > 0f) {
+                qc.addVerticalGradientRect(x + r, y, x + w - r, y + r, uL1, vT0, uR0, vT1, topArgb, cMidTop);
+                qc.addVerticalGradientRect(x + r, y + h - r, x + w - r, y + h, uL1, vB0, uR0, vB1, cMidBot, botArgb);
+            }
+            if (midH > 0f) {
+                qc.addVerticalGradientRect(x, y + r, x + r, y + h - r, uL0, vT1, uL1, vB0, cMidTop, cMidBot);
+                qc.addVerticalGradientRect(x + w - r, y + r, x + w, y + h - r, uR0, vT1, uR1, vB0, cMidTop, cMidBot);
+            }
+            if (midW > 0f && midH > 0f) {
+                qc.addVerticalGradientRect(x + r, y + r, x + r + midW, y + r + midH,
+                        WHITE_U, WHITE_V, WHITE_U, WHITE_V, cMidTop, cMidBot);
+            }
+            if (scoped || GuiBatchHelper.submitBatch(g, RenderPipelines.GUI_TEXTURED, uiTextureSetup, qc)) {
+                return;
+            }
+        }
+        drawRoundedRectF(g, x, y, w, h, radius, lerpColor(topArgb, botArgb, 0.5f));
+    }
+
+    public static void drawLeftRoundedRectF(GuiGraphicsExtractor g, float x, float y, float w, float h,
+                                            float radius, int argb) {
+        if (w <= 0f || h <= 0f || ((argb >>> 24) & 0xFF) == 0) return;
+        ensureInitialized();
+
+        float r = Math.max(1f, Math.min(radius, Math.min(w, h * 0.5f)));
+        float midH = Math.max(0f, h - r * 2f);
+        int c = BOX_CORNER;
+
+        float uL0 = ROUNDED_X / (float) ATLAS_SIZE;
+        float uL1 = (ROUNDED_X + c) / (float) ATLAS_SIZE;
+        float vT0 = ROUNDED_Y / (float) ATLAS_SIZE;
+        float vT1 = (ROUNDED_Y + c) / (float) ATLAS_SIZE;
+        float vB0 = (ROUNDED_Y + BOX_TEX - c) / (float) ATLAS_SIZE;
+        float vB1 = (ROUNDED_Y + BOX_TEX) / (float) ATLAS_SIZE;
+
+        if (uiTextureSetup != null) {
+            boolean scoped = GuiBatchHelper.isScopeActive();
+            GuiBatchHelper.QuadCollector qc = scoped
+                    ? GuiBatchHelper.getUiCollector(g, uiTextureSetup)
+                    : GuiBatchHelper.getScratchCollector();
+
+            qc.addRect(x, y, x + r, y + r, uL0, vT0, uL1, vT1, argb);
+            qc.addRect(x, y + h - r, x + r, y + h, uL0, vB0, uL1, vB1, argb);
+            if (midH > 0f) {
+                qc.addRect(x, y + r, x + r, y + h - r, uL0, vT1, uL1, vB0, argb);
+            }
+            if (w > r) {
+                qc.addRect(x + r, y, x + w, y + h, WHITE_U, WHITE_V, WHITE_U, WHITE_V, argb);
+            }
+            if (scoped || GuiBatchHelper.submitBatch(g, RenderPipelines.GUI_TEXTURED, uiTextureSetup, qc)) {
+                return;
+            }
+        }
+        drawRoundedRectF(g, x, y, w, h, radius, argb);
+    }
+
+    private static int lerpColor(int c1, int c2, float t) {
+        float ct = Math.max(0f, Math.min(1f, t));
+        int a1 = (c1 >>> 24) & 0xFF, r1 = (c1 >>> 16) & 0xFF, g1 = (c1 >>> 8) & 0xFF, b1 = c1 & 0xFF;
+        int a2 = (c2 >>> 24) & 0xFF, r2 = (c2 >>> 16) & 0xFF, g2 = (c2 >>> 8) & 0xFF, b2 = c2 & 0xFF;
+        int a = Math.round(a1 + (a2 - a1) * ct);
+        int r = Math.round(r1 + (r2 - r1) * ct);
+        int g = Math.round(g1 + (g2 - g1) * ct);
+        int b = Math.round(b1 + (b2 - b1) * ct);
+        return (a << 24) | (r << 16) | (g << 8) | b;
     }
 
     public static void drawRoundedBorder(GuiGraphicsExtractor g, int x, int y, int w, int h, int radius, int argb) {
@@ -421,6 +551,10 @@ public class OsuUiRenderer {
 
     public static void drawSearchIcon(GuiGraphicsExtractor g, int x, int y, int size, int argb) {
         drawAtlasSprite(g, x, y, size, size, SEARCH_X, SEARCH_Y, SEARCH_SZ, SEARCH_SZ, argb);
+    }
+
+    public static void drawUndoIcon(GuiGraphicsExtractor g, float x, float y, float size, int argb) {
+        drawAtlasSprite(g, x, y, size, size, ICON_UNDO_X, ICON_Y, ICON_SZ, ICON_SZ, argb);
     }
 
     public static void drawSidebarIcon(GuiGraphicsExtractor g, String section, int x, int y, int size, int argb) {
