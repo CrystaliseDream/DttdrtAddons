@@ -31,6 +31,12 @@ public class PlayerNameResolver {
         return NAME_CACHE.get(uuid.replace("-", "").toLowerCase());
     }
 
+    public static void cacheName(String uuid, String name) {
+        if (uuid == null || uuid.isEmpty() || name == null || name.isEmpty()) return;
+        if ("Loading...".equals(name) || "Unknown".equals(name)) return;
+        NAME_CACHE.put(uuid.replace("-", "").toLowerCase(), name);
+    }
+
     public static void resolveAsync(String uuid, Consumer<String> callback) {
         if (uuid == null || uuid.isEmpty()) return;
         String cleanUuid = uuid.replace("-", "").toLowerCase();
@@ -44,7 +50,7 @@ public class PlayerNameResolver {
         CompletableFuture<String> future = IN_FLIGHT.computeIfAbsent(cleanUuid, id -> {
             HttpRequest req = HttpRequest.newBuilder()
                     .uri(URI.create(MOJANG_PROFILE_URL + id))
-                    .header("User-Agent", "DttdrtAddons/1.1.8")
+                    .header("User-Agent", "DttdrtAddons/1.1.9")
                     .timeout(Duration.ofSeconds(8))
                     .GET()
                     .build();

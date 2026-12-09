@@ -138,6 +138,7 @@ public final class StorageOverlayManager {
 
     private static void rememberStorageOverview(StorageBackingHandle.Overview handler, StorageData data) {
         var items = handler.handler().getItems();
+        boolean changed = false;
         for (int index = 0; index < items.size(); index++) {
             ItemStack stack = items.get(index);
             if (stack == null || stack.isEmpty()) continue;
@@ -147,14 +148,18 @@ public final class StorageOverlayManager {
             if (data.containsSlot(slot)) {
                 if (isEmpty) {
                     data.removeSlot(slot);
+                    changed = true;
                 }
                 continue;
             }
             if (!isEmpty) {
                 data.getOrCreate(slot);
+                changed = true;
             }
         }
-        data.markDirtyAsync();
+        if (changed) {
+            data.markDirtyAsync();
+        }
     }
 
     private static void rememberPage(StorageBackingHandle.Page handler, StorageData data) {
@@ -162,6 +167,18 @@ public final class StorageOverlayManager {
         var items = handler.handler().getItems();
         int limit = Math.min(items.size(), totalPageSlots);
         if (limit <= 9) return;
+        boolean headerLoaded = false;
+        int headerLimit = Math.min(9, items.size());
+        for (int i = 0; i < headerLimit; i++) {
+            ItemStack h = items.get(i);
+            if (h != null && !h.isEmpty()) {
+                headerLoaded = true;
+                break;
+            }
+        }
+        if (!headerLoaded) {
+            return;
+        }
         List<ItemStack> pageItems = new ArrayList<>(limit - 9);
         for (int i = 9; i < limit; i++) {
             ItemStack s = items.get(i);
@@ -169,8 +186,7 @@ public final class StorageOverlayManager {
         }
         if (pageItems.isEmpty() || pageItems.size() % 9 != 0) return;
         VirtualInventory vi = new VirtualInventory(pageItems);
-        StorageData.StorageInventory entry = data.getOrCreate(handler.storagePageSlot());
-        entry.inventory = vi;
+        data.setInventory(handler.storagePageSlot(), vi);
         data.markDirtyAsync();
     }
 

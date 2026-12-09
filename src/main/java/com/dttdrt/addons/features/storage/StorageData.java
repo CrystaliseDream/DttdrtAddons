@@ -1,6 +1,7 @@
 package com.dttdrt.addons.features.storage;
 
 import com.dttdrt.addons.core.config.ConfigPaths;
+import com.dttdrt.addons.core.log.ModLogManager;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
@@ -10,10 +11,16 @@ import com.google.gson.JsonParser;
 import java.io.File;
 import java.io.FileReader;
 import java.io.FileWriter;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.Map;
 import java.util.TreeMap;
-import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Persistent storage cache for unlocked Ender Chest & Backpack pages and custom labels.
@@ -37,9 +44,16 @@ public final class StorageData {
 
     private static volatile StorageData instance;
     private static final Object SAVE_LOCK = new Object();
+    private static final ExecutorService SAVE_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "dttdrt-storage-save");
+        t.setDaemon(true);
+        return t;
+    });
 
     private final TreeMap<StoragePageSlot, StorageInventory> storageInventories = new TreeMap<>();
     private final TreeMap<StoragePageSlot, String> customNames = new TreeMap<>();
+    private final AtomicLong version = new AtomicLong(0L);
+    private final AtomicBoolean saveScheduled = new AtomicBoolean(false);
 
     public static StorageData getInstance() {
         if (instance == null) {
@@ -52,6 +66,17 @@ public final class StorageData {
         return instance;
     }
 
+    public static void saveIfLoadedSync() {
+        StorageData inst = instance;
+        if (inst != null) {
+            inst.saveSync();
+        }
+    }
+
+    public long getVersion() {
+        return version.get();
+    }
+
     public synchronized TreeMap<StoragePageSlot, StorageInventory> getStorageInventories() {
         return storageInventories;
     }
@@ -61,11 +86,30 @@ public final class StorageData {
     }
 
     public synchronized StorageInventory getOrCreate(StoragePageSlot slot) {
-        return storageInventories.computeIfAbsent(slot, s -> new StorageInventory(s, null));
+        StorageInventory existing = storageInventories.get(slot);
+        if (existing != null) {
+            return existing;
+        }
+        StorageInventory created = new StorageInventory(slot, null);
+        storageInventories.put(slot, created);
+        version.incrementAndGet();
+        return created;
+    }
+
+    public synchronized void setInventory(StoragePageSlot slot, VirtualInventory vi) {
+        StorageInventory existing = storageInventories.get(slot);
+        if (existing == null) {
+            storageInventories.put(slot, new StorageInventory(slot, vi));
+        } else {
+            existing.inventory = vi;
+        }
+        version.incrementAndGet();
     }
 
     public synchronized void removeSlot(StoragePageSlot slot) {
-        storageInventories.remove(slot);
+        if (storageInventories.remove(slot) != null) {
+            version.incrementAndGet();
+        }
     }
 
     public synchronized boolean containsSlot(StoragePageSlot slot) {
@@ -83,11 +127,17 @@ public final class StorageData {
         } else {
             customNames.put(slot, name.trim());
         }
+        version.incrementAndGet();
         markDirtyAsync();
     }
 
     public void markDirtyAsync() {
-        CompletableFuture.runAsync(this::saveSync);
+        if (saveScheduled.compareAndSet(false, true)) {
+            SAVE_EXECUTOR.execute(() -> {
+                saveScheduled.set(false);
+                saveSync();
+            });
+        }
     }
 
     public void saveSync() {
@@ -113,7 +163,7 @@ public final class StorageData {
                     } else {
                         String b64 = vi.serializeBlocking();
                         if (b64.isEmpty()) {
-                            invs.add(key, null);
+                            ModLogManager.info("Storage", "Skipping empty serialized inventory for " + entry.getKey());
                         } else {
                             invs.addProperty(key, b64);
                         }
@@ -124,8 +174,16 @@ public final class StorageData {
                 }
                 root.add("storageInventories", invs);
                 root.add("customNames", names);
-                try (FileWriter writer = new FileWriter(DATA_FILE, StandardCharsets.UTF_8)) {
+
+                File tmpFile = new File(DATA_DIR, "storage-data.json.tmp");
+                try (FileWriter writer = new FileWriter(tmpFile, StandardCharsets.UTF_8)) {
                     GSON.toJson(root, writer);
+                }
+                try {
+                    Files.move(tmpFile.toPath(), DATA_FILE.toPath(),
+                            StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                } catch (IOException atomicUnsupported) {
+                    Files.move(tmpFile.toPath(), DATA_FILE.toPath(), StandardCopyOption.REPLACE_EXISTING);
                 }
             } catch (Exception e) {
                 e.printStackTrace();
@@ -138,6 +196,7 @@ public final class StorageData {
         if (!DATA_FILE.exists()) {
             return data;
         }
+        int loadedPages = 0;
         try (FileReader reader = new FileReader(DATA_FILE, StandardCharsets.UTF_8)) {
             JsonElement parsed = JsonParser.parseReader(reader);
             if (!parsed.isJsonObject()) return data;
@@ -150,8 +209,11 @@ public final class StorageData {
                         if (idx < 0 || idx >= StoragePageSlot.TOTAL_SLOTS) continue;
                         StoragePageSlot slot = new StoragePageSlot(idx);
                         VirtualInventory vi = entry.getValue().isJsonPrimitive()
-                                ? VirtualInventory.deserialize(entry.getValue().getAsString())
+                                ? VirtualInventory.fromPersistedBase64(entry.getValue().getAsString())
                                 : null;
+                        if (vi != null) {
+                            loadedPages++;
+                        }
                         data.storageInventories.put(slot, new StorageInventory(slot, vi));
                     } catch (Exception ignored) {
                     }
@@ -173,6 +235,7 @@ public final class StorageData {
         } catch (Exception e) {
             e.printStackTrace();
         }
+        ModLogManager.info("Storage", "Loaded " + loadedPages + " persisted storage pages from storage-data.json");
         return data;
     }
 }

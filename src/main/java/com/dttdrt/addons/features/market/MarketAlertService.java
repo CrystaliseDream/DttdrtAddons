@@ -42,11 +42,19 @@ public class MarketAlertService {
 
         if (minThreshold <= 0 && maxThreshold <= 0) return;
 
-        if ("AH".equalsIgnoreCase(state.getMode())) {
-            evaluateAhAlert(state, item, minThreshold, maxThreshold);
-        } else {
-            evaluateBazaarAlert(state, item, minThreshold, maxThreshold);
-        }
+        state.refreshForAlertAsync(() -> {
+            if (!state.isAlertEnabled()) return;
+            SkyblockItem latestItem = state.getSelectedItem();
+            if (latestItem == null) return;
+            double latestMin = NumberFormatUtils.parsePriceInput(state.getMinPriceInput());
+            double latestMax = NumberFormatUtils.parsePriceInput(state.getMaxPriceInput());
+            if (latestMin <= 0 && latestMax <= 0) return;
+            if ("AH".equalsIgnoreCase(state.getMode())) {
+                evaluateAhAlert(state, latestItem, latestMin, latestMax);
+            } else {
+                evaluateBazaarAlert(state, latestItem, latestMin, latestMax);
+            }
+        });
     }
 
     private static void evaluateAhAlert(MarketState state, SkyblockItem item, double minThreshold, double maxThreshold) {

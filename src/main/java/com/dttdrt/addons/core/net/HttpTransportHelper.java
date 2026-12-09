@@ -117,10 +117,7 @@ public final class HttpTransportHelper {
             if (status >= 200 && status < 300) {
                 return status;
             }
-            if (status < 520) {
-                throw new IOException("HTTP " + status + " downloading " + url);
-            }
-            directError = new IOException("HTTP " + status);
+            directError = new IOException("HTTP " + status + " downloading " + url);
         } catch (IOException e) {
             directError = e;
         } catch (InterruptedException e) {

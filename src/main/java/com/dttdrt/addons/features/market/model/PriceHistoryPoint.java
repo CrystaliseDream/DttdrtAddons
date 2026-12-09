@@ -6,14 +6,24 @@ package com.dttdrt.addons.features.market.model;
  * For BZ: primaryPrice = buy price, secondaryPrice = sell price.
  */
 public class PriceHistoryPoint {
+    private final long epochMillis;
     private final String timestampLabel;
     private final double primaryPrice;
     private final double secondaryPrice;
 
     public PriceHistoryPoint(String timestampLabel, double primaryPrice, double secondaryPrice) {
+        this(0L, timestampLabel, primaryPrice, secondaryPrice);
+    }
+
+    public PriceHistoryPoint(long epochMillis, String timestampLabel, double primaryPrice, double secondaryPrice) {
+        this.epochMillis = epochMillis;
         this.timestampLabel = timestampLabel;
         this.primaryPrice = primaryPrice;
         this.secondaryPrice = secondaryPrice;
+    }
+
+    public long getEpochMillis() {
+        return epochMillis;
     }
 
     public String getTimestampLabel() {

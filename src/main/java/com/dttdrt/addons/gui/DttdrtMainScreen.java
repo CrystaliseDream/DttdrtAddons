@@ -278,6 +278,17 @@ public class DttdrtMainScreen extends Screen {
     private int namePalSvX = 0, namePalSvY = 0, namePalSvW = 0, namePalSvH = 0;
     private int namePalHueX = 0, namePalHueY = 0, namePalHueW = 0, namePalHueH = 0;
 
+    // T5 Wolf Solver HSV color palette states (modes 5/6 = Tracer, modes 7/8 = Highlight)
+    private float t5TracerPalHue = 0.39f, t5TracerPalSat = 0.87f, t5TracerPalVal = 1.0f;
+    private int t5TracerPalSvSec = -1;
+    private int t5TracerPalSvX = 0, t5TracerPalSvY = 0, t5TracerPalSvW = 0, t5TracerPalSvH = 0;
+    private int t5TracerPalHueX = 0, t5TracerPalHueY = 0, t5TracerPalHueW = 0, t5TracerPalHueH = 0;
+
+    private float t5HighlightPalHue = 0.39f, t5HighlightPalSat = 0.87f, t5HighlightPalVal = 1.0f;
+    private int t5HighlightPalSvSec = -1;
+    private int t5HighlightPalSvX = 0, t5HighlightPalSvY = 0, t5HighlightPalSvW = 0, t5HighlightPalSvH = 0;
+    private int t5HighlightPalHueX = 0, t5HighlightPalHueY = 0, t5HighlightPalHueW = 0, t5HighlightPalHueH = 0;
+
     // MC 26.3+ SDL3 TextInputManager reflection bridge (startTextInput/stopTextInput so charTyped fires)
     private static boolean textInputReflectInit = false;
     private static Method mcTextInputManagerMethod = null;
@@ -362,6 +373,8 @@ public class DttdrtMainScreen extends Screen {
         this.draggingPaletteMode = 0;
         syncPaletteHsvFromColor(ModConfig.getInstance().nametagColor);
         syncCustomNamePaletteHsvFromColor(ModConfig.getInstance().customNameColor);
+        syncT5TracerPaletteHsvFromColor(ModConfig.getInstance().t5WolfTracerColor);
+        syncT5HighlightPaletteHsvFromColor(ModConfig.getInstance().t5WolfHighlightColor);
         this.nativeTextInputActive = false;
         this.searchCaretX = TorusFontRenderer.measureWidth(Weight.REGULAR, this.settingsSearchText, 16f);
         this.searchCaretAlpha = 1.0f;
@@ -705,6 +718,8 @@ public class DttdrtMainScreen extends Screen {
         sliderTooltipActive = false;
         palSvSec = -1;
         namePalSvSec = -1;
+        t5TracerPalSvSec = -1;
+        t5HighlightPalSvSec = -1;
         drawerInputs.clear();
 
         if (panelX + PANEL_W > 0) {
@@ -1288,7 +1303,15 @@ public class DttdrtMainScreen extends Screen {
         boolean combatMatches = !searching || matchesFilter(
                 "Combat", "dttdrtaddons.section.combat",
                 "Damage Tracker", "Damage", "Tracker", "ArmorStand", "Armor Stand", "Chat",
-                "dttdrtaddons.combat.damage_header", "dttdrtaddons.combat.damage_enable");
+                "dttdrtaddons.combat.damage_header", "dttdrtaddons.combat.damage_enable",
+                "Mute Ghast", "Ghast", "Sound", "Audio", "Scream",
+                "dttdrtaddons.combat.ghast_header", "dttdrtaddons.combat.ghast_mute_enable",
+                "T5 Wolf", "Wolf", "Sven", "Slayer", "Packmaster", "Solver", "Possess",
+                "Tracer", "Highlight", "Color", "Palette", "Nearest", "Force",
+                "dttdrtaddons.combat.t5_wolf_header", "dttdrtaddons.combat.t5_wolf_enable",
+                "dttdrtaddons.combat.t5_wolf_show_tracer", "dttdrtaddons.combat.t5_wolf_show_highlight",
+                "dttdrtaddons.combat.t5_wolf_force_nearest",
+                "dttdrtaddons.combat.t5_wolf_tracer_color", "dttdrtaddons.combat.t5_wolf_highlight_color");
         if (combatMatches) {
             GuiBatchHelper.beginScope(g);
             sectionStartY[2] = curY - baseOriginY;
@@ -1303,6 +1326,60 @@ public class DttdrtMainScreen extends Screen {
                 curY = drawFormCheckBox(g, 2, "damage_tracker_enabled", x, curY, w,
                         ModLang.tr("dttdrtaddons.combat.damage_enable"), 0,
                         cfg.damageTrackerEnabled, v -> cfg.damageTrackerEnabled = v, viewTop, viewBottom, mouseX, mouseY, dt);
+            }
+
+            if (matchesFilter("Combat", "dttdrtaddons.section.combat", "Mute Ghast", "Ghast", "Sound", "Audio", "Scream",
+                    "dttdrtaddons.combat.ghast_header", "dttdrtaddons.combat.ghast_mute_enable")) {
+                curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.combat.ghast_header"), viewTop, viewBottom);
+                curY = drawFormCheckBox(g, 2, "mute_ghast_sounds_enabled", x, curY, w,
+                        ModLang.tr("dttdrtaddons.combat.ghast_mute_enable"), 0,
+                        cfg.muteGhastSoundsEnabled, v -> cfg.muteGhastSoundsEnabled = v, viewTop, viewBottom, mouseX, mouseY, dt);
+            }
+
+            if (matchesFilter("Combat", "dttdrtaddons.section.combat", "T5 Wolf", "Wolf", "Sven", "Slayer",
+                    "Packmaster", "Solver", "Possess", "Tracer", "Highlight", "Color", "Palette", "Nearest", "Force",
+                    "dttdrtaddons.combat.t5_wolf_header", "dttdrtaddons.combat.t5_wolf_enable",
+                    "dttdrtaddons.combat.t5_wolf_show_tracer", "dttdrtaddons.combat.t5_wolf_show_highlight",
+                    "dttdrtaddons.combat.t5_wolf_force_nearest",
+                    "dttdrtaddons.combat.t5_wolf_tracer_color", "dttdrtaddons.combat.t5_wolf_highlight_color")) {
+                curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.combat.t5_wolf_header"), viewTop, viewBottom);
+                if (matchesFilter("Combat", "dttdrtaddons.section.combat", "T5 Wolf", "Wolf", "Sven", "Slayer",
+                        "Packmaster", "Solver", "dttdrtaddons.combat.t5_wolf_enable")) {
+                    curY = drawFormCheckBox(g, 2, "t5_wolf_solver_enabled", x, curY, w,
+                            ModLang.tr("dttdrtaddons.combat.t5_wolf_enable"), 0,
+                            cfg.t5WolfSolverEnabled, v -> cfg.t5WolfSolverEnabled = v, viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Combat", "dttdrtaddons.section.combat", "T5 Wolf", "Wolf", "Tracer",
+                        "dttdrtaddons.combat.t5_wolf_show_tracer")) {
+                    curY = drawFormCheckBox(g, 2, "t5_wolf_show_tracer", x, curY, w,
+                            ModLang.tr("dttdrtaddons.combat.t5_wolf_show_tracer"), 1,
+                            cfg.t5WolfShowTracer, v -> cfg.t5WolfShowTracer = v, viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Combat", "dttdrtaddons.section.combat", "T5 Wolf", "Wolf", "Highlight",
+                        "dttdrtaddons.combat.t5_wolf_show_highlight")) {
+                    curY = drawFormCheckBox(g, 2, "t5_wolf_show_highlight", x, curY, w,
+                            ModLang.tr("dttdrtaddons.combat.t5_wolf_show_highlight"), 1,
+                            cfg.t5WolfShowHighlight, v -> cfg.t5WolfShowHighlight = v, viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Combat", "dttdrtaddons.section.combat", "T5 Wolf", "Wolf", "Force", "Nearest",
+                        "dttdrtaddons.combat.t5_wolf_force_nearest")) {
+                    curY = drawFormCheckBox(g, 2, "t5_wolf_force_nearest", x, curY, w,
+                            ModLang.tr("dttdrtaddons.combat.t5_wolf_force_nearest"), 1,
+                            cfg.t5WolfForceNearestBoss, v -> cfg.t5WolfForceNearestBoss = v, viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Combat", "dttdrtaddons.section.combat", "T5 Wolf", "Wolf", "Tracer", "Color", "Palette",
+                        "dttdrtaddons.combat.t5_wolf_tracer_color")) {
+                    curY = renderT5WolfColorPalette(g, 2, true, x, curY, w, viewTop, viewBottom, mouseX, mouseY);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Combat", "dttdrtaddons.section.combat", "T5 Wolf", "Wolf", "Highlight", "Color", "Palette",
+                        "dttdrtaddons.combat.t5_wolf_highlight_color")) {
+                    curY = renderT5WolfColorPalette(g, 2, false, x, curY, w, viewTop, viewBottom, mouseX, mouseY);
+                }
             }
 
             curY += 36;
@@ -2276,6 +2353,26 @@ public class DttdrtMainScreen extends Screen {
         this.customNamePaletteVal = hsb[2];
     }
 
+    private void syncT5TracerPaletteHsvFromColor(int argb) {
+        int r = (argb >>> 16) & 0xFF;
+        int g = (argb >>> 8) & 0xFF;
+        int b = argb & 0xFF;
+        float[] hsb = Color.RGBtoHSB(r, g, b, null);
+        this.t5TracerPalHue = hsb[0];
+        this.t5TracerPalSat = hsb[1];
+        this.t5TracerPalVal = hsb[2];
+    }
+
+    private void syncT5HighlightPaletteHsvFromColor(int argb) {
+        int r = (argb >>> 16) & 0xFF;
+        int g = (argb >>> 8) & 0xFF;
+        int b = argb & 0xFF;
+        float[] hsb = Color.RGBtoHSB(r, g, b, null);
+        this.t5HighlightPalHue = hsb[0];
+        this.t5HighlightPalSat = hsb[1];
+        this.t5HighlightPalVal = hsb[2];
+    }
+
     private void applyPaletteDrag(double mx, double my, ModConfig cfg) {
         if (draggingPaletteMode == 1 && palSvW > 0 && palSvH > 0) {
             nametagPaletteSat = (float) Math.max(0.0, Math.min(1.0, (mx - palSvX) / (double) palSvW));
@@ -2293,6 +2390,20 @@ public class DttdrtMainScreen extends Screen {
             customNamePaletteHue = (float) Math.max(0.0, Math.min(0.9999, (my - namePalHueY) / (double) namePalHueH));
             cfg.customNameColorMode = "SOLID";
             cfg.customNameColor = Color.HSBtoRGB(customNamePaletteHue, customNamePaletteSat, customNamePaletteVal) | 0xFF000000;
+        } else if (draggingPaletteMode == 5 && t5TracerPalSvW > 0 && t5TracerPalSvH > 0) {
+            t5TracerPalSat = (float) Math.max(0.0, Math.min(1.0, (mx - t5TracerPalSvX) / (double) t5TracerPalSvW));
+            t5TracerPalVal = (float) Math.max(0.0, Math.min(1.0, 1.0 - (my - t5TracerPalSvY) / (double) t5TracerPalSvH));
+            cfg.t5WolfTracerColor = Color.HSBtoRGB(t5TracerPalHue, t5TracerPalSat, t5TracerPalVal) | 0xFF000000;
+        } else if (draggingPaletteMode == 6 && t5TracerPalHueH > 0) {
+            t5TracerPalHue = (float) Math.max(0.0, Math.min(0.9999, (my - t5TracerPalHueY) / (double) t5TracerPalHueH));
+            cfg.t5WolfTracerColor = Color.HSBtoRGB(t5TracerPalHue, t5TracerPalSat, t5TracerPalVal) | 0xFF000000;
+        } else if (draggingPaletteMode == 7 && t5HighlightPalSvW > 0 && t5HighlightPalSvH > 0) {
+            t5HighlightPalSat = (float) Math.max(0.0, Math.min(1.0, (mx - t5HighlightPalSvX) / (double) t5HighlightPalSvW));
+            t5HighlightPalVal = (float) Math.max(0.0, Math.min(1.0, 1.0 - (my - t5HighlightPalSvY) / (double) t5HighlightPalSvH));
+            cfg.t5WolfHighlightColor = Color.HSBtoRGB(t5HighlightPalHue, t5HighlightPalSat, t5HighlightPalVal) | 0xFF000000;
+        } else if (draggingPaletteMode == 8 && t5HighlightPalHueH > 0) {
+            t5HighlightPalHue = (float) Math.max(0.0, Math.min(0.9999, (my - t5HighlightPalHueY) / (double) t5HighlightPalHueH));
+            cfg.t5WolfHighlightColor = Color.HSBtoRGB(t5HighlightPalHue, t5HighlightPalSat, t5HighlightPalVal) | 0xFF000000;
         }
     }
 
@@ -2409,6 +2520,96 @@ public class DttdrtMainScreen extends Screen {
             if (cfg.nametagShowDistance) {
                 float nameW = TorusFontRenderer.measureWidth(Weight.SEMIBOLD, "Player", 13.5f);
                 TorusFontRenderer.drawString(g, Weight.SEMIBOLD, " [12]", innerX + nameW, sampleY, 13.5f, 0xFF00FFFF);
+            }
+        }
+        return y + cardH;
+    }
+
+    private int renderT5WolfColorPalette(GuiGraphicsExtractor g, int secIdx, boolean isTracer, int x, int y, int w,
+                                         int viewTop, int viewBottom, int mouseX, int mouseY) {
+        int cardH = 164;
+        if (isVisible(y, cardH, viewTop, viewBottom)) {
+            ModConfig cfg = ModConfig.getInstance();
+            int curColor = (isTracer ? cfg.t5WolfTracerColor : cfg.t5WolfHighlightColor) | 0xFF000000;
+
+            OsuUiRenderer.drawRoundedRect(g, x, y, w, cardH, 6, OSU_BG4_DARK);
+
+            int pad = 10;
+            int innerX = x + pad;
+            int innerW = w - pad * 2;
+
+            String title = ModLang.tr(isTracer
+                    ? "dttdrtaddons.combat.t5_wolf_tracer_color"
+                    : "dttdrtaddons.combat.t5_wolf_highlight_color");
+            String hexStr = String.format(Locale.ROOT, "#%06X", curColor & 0x00FFFFFF);
+            TorusFontRenderer.drawFittedString(g, Weight.REGULAR, title,
+                    innerX, y + 8, innerW - 140, 20f, 13.5f, 9.5f, 14f, OSU_CONTENT2);
+
+            int previewW = 132;
+            int previewX = x + w - pad - previewW;
+            OsuUiRenderer.drawRoundedRect(g, previewX, y + 6, previewW, 24, 4, OSU_BG5);
+            OsuUiRenderer.drawCircle(g, previewX + 6, y + 12, 12, curColor);
+            TorusFontRenderer.drawFittedString(g, Weight.SEMIBOLD, hexStr,
+                    previewX + 24, y + 8, previewW - 28, 20f, 12.5f, 9f, 13f, curColor);
+
+            int swatchY = y + 36;
+            int swatchGap = 5;
+            int swatchW = (innerW - (NAMETAG_COLOR_PRESETS.length - 1) * swatchGap) / NAMETAG_COLOR_PRESETS.length;
+            String hoverPrefix = isTracer ? "t5_tracer_sw_" : "t5_hl_sw_";
+            for (int i = 0; i < NAMETAG_COLOR_PRESETS.length; i++) {
+                int pCol = NAMETAG_COLOR_PRESETS[i];
+                int sx = innerX + i * (swatchW + swatchGap);
+                boolean active = (curColor & 0x00FFFFFF) == (pCol & 0x00FFFFFF);
+                boolean hover = (secIdx == activeSectionIdx) && isInside(mouseX, mouseY, sx, swatchY, swatchW, 22);
+                if (hover) markHover(hoverPrefix + i, 3);
+                if (active || hover) {
+                    OsuUiRenderer.drawRoundedRect(g, sx - 2, swatchY - 2, swatchW + 4, 26, 5, active ? OSU_CONTENT1 : OSU_LIGHT4);
+                }
+                OsuUiRenderer.drawRoundedRect(g, sx, swatchY, swatchW, 22, 4, pCol);
+                drawerButtons.add(new ButtonHitbox(secIdx, sx, swatchY, swatchW, 22, () -> {
+                    int nextCol = pCol | 0xFF000000;
+                    if (isTracer) {
+                        cfg.t5WolfTracerColor = nextCol;
+                        syncT5TracerPaletteHsvFromColor(nextCol);
+                    } else {
+                        cfg.t5WolfHighlightColor = nextCol;
+                        syncT5HighlightPaletteHsvFromColor(nextCol);
+                    }
+                    ModConfig.save();
+                }));
+            }
+
+            int palY = swatchY + 30;
+            int palH = 92;
+            int hueW = 24;
+            int gap = 8;
+            int svW = innerW - hueW - gap;
+            int hueX = innerX + svW + gap;
+
+            if (isTracer) {
+                this.t5TracerPalSvSec = secIdx;
+                this.t5TracerPalSvX = innerX;
+                this.t5TracerPalSvY = palY;
+                this.t5TracerPalSvW = svW;
+                this.t5TracerPalSvH = palH;
+                this.t5TracerPalHueX = hueX;
+                this.t5TracerPalHueY = palY;
+                this.t5TracerPalHueW = hueW;
+                this.t5TracerPalHueH = palH;
+                drawHsvPaletteWidget(g, innerX, palY, svW, palH, hueX, hueW,
+                        t5TracerPalHue, t5TracerPalSat, t5TracerPalVal, curColor);
+            } else {
+                this.t5HighlightPalSvSec = secIdx;
+                this.t5HighlightPalSvX = innerX;
+                this.t5HighlightPalSvY = palY;
+                this.t5HighlightPalSvW = svW;
+                this.t5HighlightPalSvH = palH;
+                this.t5HighlightPalHueX = hueX;
+                this.t5HighlightPalHueY = palY;
+                this.t5HighlightPalHueW = hueW;
+                this.t5HighlightPalHueH = palH;
+                drawHsvPaletteWidget(g, innerX, palY, svW, palH, hueX, hueW,
+                        t5HighlightPalHue, t5HighlightPalSat, t5HighlightPalVal, curColor);
             }
         }
         return y + cardH;
@@ -3295,6 +3496,35 @@ public class DttdrtMainScreen extends Screen {
         return candidate;
     }
 
+    private static double pickReferenceAtOffset(List<PriceHistoryPoint> pts, long offsetMs, int mode) {
+        if (pts == null || pts.isEmpty()) return Double.NaN;
+        long targetTs = System.currentTimeMillis() - offsetMs;
+        PriceHistoryPoint bestPoint = null;
+        long bestDiff = Long.MAX_VALUE;
+        PriceHistoryPoint fallbackFirst = null;
+
+        for (PriceHistoryPoint pt : pts) {
+            if (pt == null) continue;
+            boolean valid = (mode == 3)
+                    ? (pt.getPrimaryPrice() > 0.0 && pt.getSecondaryPrice() > 0.0)
+                    : (extractHistoryValue(pt, mode) > 0.0);
+            if (!valid) continue;
+
+            if (fallbackFirst == null) {
+                fallbackFirst = pt;
+            }
+            if (pt.getEpochMillis() > 0L) {
+                long diff = Math.abs(pt.getEpochMillis() - targetTs);
+                if (diff < bestDiff) {
+                    bestDiff = diff;
+                    bestPoint = pt;
+                }
+            }
+        }
+        PriceHistoryPoint chosen = bestPoint != null ? bestPoint : fallbackFirst;
+        return chosen != null ? extractHistoryValue(chosen, mode) : Double.NaN;
+    }
+
     // mode: 0 = AH min (fallback avg), 1 = primary, 2 = secondary, 3 = BZ margin (primary - secondary)
     private static double extractHistoryValue(PriceHistoryPoint pt, int mode) {
         if (pt == null) return 0.0;
@@ -3497,21 +3727,24 @@ public class DttdrtMainScreen extends Screen {
             return;
         }
 
-        // Hero Summary Strip (with right-aligned period deltas)
+        // Hero Summary Strip (with right-aligned 1-hour deltas)
         int metricY = y + 36;
         int metricH = 50;
         int boxW = (w - 28 - 16) / 3;
         List<PriceHistoryPoint> cmpPts = state.getComparisonHistoryPoints();
+        if (cmpPts == null || cmpPts.isEmpty()) {
+            cmpPts = state.getHistoryPoints();
+        }
         double buyNow = bz.getInstantBuyPrice();
         double sellNow = bz.getInstantSellPrice();
         double marginNow = bz.getMargin();
 
         Double buyDelta = (cmpPts != null && !cmpPts.isEmpty())
-                ? computePercentDelta(buyNow, pickPreviousReference(cmpPts, buyNow, 1)) : null;
+                ? computePercentDelta(buyNow, pickReferenceAtOffset(cmpPts, 3_600_000L, 1)) : null;
         Double sellDelta = (cmpPts != null && !cmpPts.isEmpty())
-                ? computePercentDelta(sellNow, pickPreviousReference(cmpPts, sellNow, 2)) : null;
+                ? computePercentDelta(sellNow, pickReferenceAtOffset(cmpPts, 3_600_000L, 2)) : null;
         Double marginDelta = (cmpPts != null && !cmpPts.isEmpty())
-                ? computePercentDelta(marginNow, pickPreviousReference(cmpPts, marginNow, 3)) : null;
+                ? computePercentDelta(marginNow, pickReferenceAtOffset(cmpPts, 3_600_000L, 3)) : null;
 
         renderHeroMetricBox(g, x + 14, metricY, boxW, metricH, "INSTANT BUY",
                 NumberFormatUtils.formatExact(buyNow), COLOR_GOLD, buyDelta);
@@ -3607,8 +3840,8 @@ public class DttdrtMainScreen extends Screen {
 
         TorusFontRenderer.drawString(g, Weight.SEMIBOLD, "Price History", x + 14, y + 10, 15f, mCol(MK_TEXT_PRIMARY));
 
-        int primaryColor = mCol(isAh ? OSU_COLOUR1 : COLOR_SUCCESS);
-        int secondaryColor = mCol(isAh ? COLOR_SUCCESS : COLOR_GOLD);
+        int primaryColor = mCol(isAh ? OSU_COLOUR1 : COLOR_GOLD);
+        int secondaryColor = mCol(COLOR_SUCCESS);
         OsuUiRenderer.drawCircle(g, x + 122, y + 14, 7, primaryColor);
         TorusFontRenderer.drawString(g, Weight.REGULAR, isAh ? "Avg" : "Buy", x + 133, y + 11, 13f, mCol(MK_TEXT_SECONDARY));
         OsuUiRenderer.drawCircle(g, x + 170, y + 14, 7, secondaryColor);
@@ -3652,7 +3885,7 @@ public class DttdrtMainScreen extends Screen {
         }
 
         double minVal = Double.MAX_VALUE;
-        double maxVal = Double.MIN_VALUE;
+        double maxVal = Double.NEGATIVE_INFINITY;
         for (PriceHistoryPoint pt : points) {
             if (pt.getPrimaryPrice() > 0) {
                 minVal = Math.min(minVal, pt.getPrimaryPrice());
@@ -4062,6 +4295,36 @@ public class DttdrtMainScreen extends Screen {
                 }
                 if (isInside(vx, vy, namePalHueX, namePalHueY, namePalHueW, namePalHueH)) {
                     draggingPaletteMode = 4;
+                    applyPaletteDrag(vx, vy, cfg);
+                    ModConfig.save();
+                    return true;
+                }
+            }
+
+            if (t5TracerPalSvSec >= 0 && (searching || t5TracerPalSvSec == activeSectionIdx)) {
+                if (isInside(vx, vy, t5TracerPalSvX, t5TracerPalSvY, t5TracerPalSvW, t5TracerPalSvH)) {
+                    draggingPaletteMode = 5;
+                    applyPaletteDrag(vx, vy, cfg);
+                    ModConfig.save();
+                    return true;
+                }
+                if (isInside(vx, vy, t5TracerPalHueX, t5TracerPalHueY, t5TracerPalHueW, t5TracerPalHueH)) {
+                    draggingPaletteMode = 6;
+                    applyPaletteDrag(vx, vy, cfg);
+                    ModConfig.save();
+                    return true;
+                }
+            }
+
+            if (t5HighlightPalSvSec >= 0 && (searching || t5HighlightPalSvSec == activeSectionIdx)) {
+                if (isInside(vx, vy, t5HighlightPalSvX, t5HighlightPalSvY, t5HighlightPalSvW, t5HighlightPalSvH)) {
+                    draggingPaletteMode = 7;
+                    applyPaletteDrag(vx, vy, cfg);
+                    ModConfig.save();
+                    return true;
+                }
+                if (isInside(vx, vy, t5HighlightPalHueX, t5HighlightPalHueY, t5HighlightPalHueW, t5HighlightPalHueH)) {
+                    draggingPaletteMode = 8;
                     applyPaletteDrag(vx, vy, cfg);
                     ModConfig.save();
                     return true;

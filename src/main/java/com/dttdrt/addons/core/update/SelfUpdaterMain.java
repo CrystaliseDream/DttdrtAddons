@@ -39,10 +39,11 @@ public final class SelfUpdaterMain {
                 .append("  oldJar=").append(oldJar).append('\n')
                 .append("  stagedJar=").append(stagedJar).append('\n')
                 .append("  targetJar=").append(targetJar).append('\n');
+        writeLog(logFile, log.toString());
 
         try {
             waitForParentExit(parentPid);
-            Thread.sleep(400L);
+            Thread.sleep(600L);
 
             if (!Files.isRegularFile(stagedJar) || Files.size(stagedJar) < 1024L) {
                 log.append("ABORT: staged jar missing or invalid.\n");
@@ -57,34 +58,38 @@ public final class SelfUpdaterMain {
 
             // 1. Copy staged jar to temporary file inside mods/ and atomically promote to targetJar
             Path tempTarget = targetJar.resolveSibling(targetJar.getFileName().toString() + ".tmp");
-            copyWithRetry(stagedJar, tempTarget, 10, 300L);
+            copyWithRetry(stagedJar, tempTarget, 30, 500L);
             if (Files.size(tempTarget) != Files.size(stagedJar)) {
                 Files.deleteIfExists(tempTarget);
                 log.append("ABORT: copied temp size mismatch.\n");
                 writeLog(logFile, log.toString());
                 return;
             }
-            moveWithRetry(tempTarget, targetJar, 15, 300L);
+            moveWithRetry(tempTarget, targetJar, 30, 500L);
             log.append("Installed new jar: ").append(targetJar).append('\n');
 
             // 2. Remove old jar (or relocate out of mods/ if deletion briefly stays locked)
             if (!oldJar.equals(targetJar) && Files.exists(oldJar)) {
-                boolean deleted = deleteWithRetry(oldJar, 20, 300L);
+                boolean deleted = deleteWithRetry(oldJar, 30, 500L);
                 if (deleted) {
                     log.append("Removed old jar: ").append(oldJar).append('\n');
                 } else {
                     Path backupDir = stagedJar.getParent().resolve("backup");
                     Files.createDirectories(backupDir);
                     Path backupTarget = backupDir.resolve(oldJar.getFileName().toString());
-                    moveWithRetry(oldJar, backupTarget, 10, 300L);
+                    moveWithRetry(oldJar, backupTarget, 30, 500L);
                     log.append("Moved locked old jar to backup: ").append(backupTarget).append('\n');
                 }
             }
 
             // 3. Clean up staged jar after target is safely in mods/
             if (Files.isRegularFile(targetJar)) {
-                Files.deleteIfExists(stagedJar);
-                log.append("Cleaned up staged jar.\n");
+                try {
+                    Files.deleteIfExists(stagedJar);
+                    log.append("Cleaned up staged jar.\n");
+                } catch (Throwable cleanupErr) {
+                    log.append("Note: staged jar cleanup deferred: ").append(cleanupErr.getMessage()).append('\n');
+                }
             }
             log.append("SUCCESS\n");
         } catch (Throwable t) {

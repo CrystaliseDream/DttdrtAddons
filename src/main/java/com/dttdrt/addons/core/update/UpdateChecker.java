@@ -49,9 +49,10 @@ import java.util.zip.ZipFile;
  */
 public final class UpdateChecker {
 
-    public static final String REPO_URL = "https://github.com/CrystaliseDream/DttdrtAddons";
+    private static final String REPO_URL = "https://github.com/CrystaliseDream/DttdrtAddons";
     private static final String RELEASES_PAGE_URL = REPO_URL + "/releases";
     private static final String RELEASES_ATOM_URL = REPO_URL + "/releases.atom";
+    private static final String EXPANDED_ASSETS_PREFIX = REPO_URL + "/releases/expanded_assets/";
     private static final String API_LATEST_RELEASE = "https://api.github.com/repos/CrystaliseDream/DttdrtAddons/releases/latest";
     private static final String API_RELEASES = "https://api.github.com/repos/CrystaliseDream/DttdrtAddons/releases?per_page=1";
     private static final String API_TAGS = "https://api.github.com/repos/CrystaliseDream/DttdrtAddons/tags?per_page=1";
@@ -59,6 +60,7 @@ public final class UpdateChecker {
 
     private static final Pattern VERSION_PATTERN = Pattern.compile("(\\d+(?:\\.\\d+)+)");
     private static final Pattern ATOM_ENTRY_LINK_PATTERN = Pattern.compile("<entry>[\\s\\S]*?<link[^>]*href=\"([^\"]+)\"");
+    private static final Pattern EXPANDED_ASSET_HREF_PATTERN = Pattern.compile("href=\"([^\"]*/releases/download/[^\"]+\\.jar)\"", Pattern.CASE_INSENSITIVE);
 
     private static final AtomicBoolean STARTED = new AtomicBoolean(false);
     private static final AtomicBoolean CHAT_NOTIFIED = new AtomicBoolean(false);
@@ -66,7 +68,7 @@ public final class UpdateChecker {
 
     private static volatile boolean updateAvailable = false;
     private static volatile boolean stagedUpdateReady = false;
-    private static volatile String currentVersion = "1.1.8";
+    private static volatile String currentVersion = "1.1.9";
     private static volatile String latestVersion = "";
     private static volatile String latestPageUrl = REPO_URL;
     private static volatile Path stagedOldJar = null;
@@ -95,13 +97,15 @@ public final class UpdateChecker {
                     if (compareVersions(remote.version(), currentVersion) > 0) {
                         latestVersion = remote.version();
                         latestPageUrl = (remote.url() != null && !remote.url().isBlank()) ? remote.url() : REPO_URL;
-                        updateAvailable = true;
                         ModLogManager.info("Update", "New version detected: " + latestVersion
                                 + " (current=" + currentVersion + ", mc=" + mcVersion + ")");
 
                         if (ModConfig.getInstance().autoUpdateEnabled && remote.matchingAsset() != null) {
                             tryStageUpdate(remote);
+                        } else if (ModConfig.getInstance().autoUpdateEnabled) {
+                            ModLogManager.info("Update", "No matching asset resolved for mc=" + mcVersion);
                         }
+                        updateAvailable = true;
                     } else {
                         ModLogManager.info("Update", "Up to date (current=" + currentVersion
                                 + ", remote=" + remote.version() + ", mc=" + mcVersion + ")");
@@ -171,11 +175,20 @@ public final class UpdateChecker {
         }
         try {
             String javaExec = resolveJavaExecutable();
-            Path logFile = ConfigPaths.getConfigPath().resolve("update").resolve("last_update.log");
+            Path updateDir = ConfigPaths.getConfigPath().resolve("update");
+            Files.createDirectories(updateDir);
+            Path runnerJar = updateDir.resolve("updater-runner.jar");
+            Path launchClasspathJar = newJar;
+            try {
+                Files.copy(newJar, runnerJar, StandardCopyOption.REPLACE_EXISTING);
+                launchClasspathJar = runnerJar;
+            } catch (Throwable ignored) {
+            }
+            Path logFile = updateDir.resolve("last_update.log");
             long pid = ProcessHandle.current().pid();
             ProcessBuilder pb = new ProcessBuilder(
                     javaExec,
-                    "-cp", newJar.toAbsolutePath().toString(),
+                    "-cp", launchClasspathJar.toAbsolutePath().toString(),
                     SelfUpdaterMain.class.getName(),
                     Long.toString(pid),
                     oldJar.toAbsolutePath().toString(),
@@ -204,7 +217,9 @@ public final class UpdateChecker {
             return;
         }
         Path targetInMods = oldJar.resolveSibling(asset.name());
-        if (Files.isRegularFile(targetInMods)) {
+        if (!oldJar.equals(targetInMods)
+                && Files.isRegularFile(targetInMods)
+                && verifyDownloadedJar(targetInMods, remote.version(), asset)) {
             ModLogManager.info("Update", "Skipping auto-update: " + asset.name() + " already present in mods/");
             return;
         }
@@ -288,9 +303,12 @@ public final class UpdateChecker {
                     String id = getString(json, "id");
                     String ver = getString(json, "version");
                     if (!DttdrtAddons.MOD_ID.equals(id)) {
+                        ModLogManager.info("Update", "Mod ID mismatch in jar: " + id);
                         return false;
                     }
-                    if (ver != null && expectedVersion != null && compareVersions(ver, expectedVersion) != 0) {
+                    if (ver == null || compareVersions(ver, currentVersion) <= 0) {
+                        ModLogManager.info("Update", "Jar version not newer: jar=" + ver
+                                + ", expected=" + expectedVersion + ", current=" + currentVersion);
                         return false;
                     }
                 }
@@ -329,15 +347,38 @@ public final class UpdateChecker {
                 return null;
             }
             Path modsDir = FabricLoader.getInstance().getGameDir().resolve("mods").toAbsolutePath().normalize();
+            Path realModsDir = modsDir;
+            try {
+                if (Files.exists(modsDir)) {
+                    realModsDir = modsDir.toRealPath();
+                }
+            } catch (Throwable ignored) {
+            }
             for (Path p : origin.getPaths()) {
                 if (p == null) {
                     continue;
                 }
                 Path norm = p.toAbsolutePath().normalize();
-                if (Files.isRegularFile(norm)
-                        && norm.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar")
-                        && norm.getParent() != null
-                        && norm.getParent().startsWith(modsDir)) {
+                if (!Files.isRegularFile(norm) || !norm.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar")) {
+                    continue;
+                }
+                Path parent = norm.getParent();
+                if (parent == null) {
+                    continue;
+                }
+                if (parent.startsWith(modsDir) || parent.startsWith(realModsDir)) {
+                    return norm;
+                }
+                try {
+                    Path realParent = parent.toRealPath();
+                    if (realParent.startsWith(realModsDir)) {
+                        return norm;
+                    }
+                } catch (Throwable ignored) {
+                }
+                String lowerName = norm.getFileName().toString().toLowerCase(Locale.ROOT);
+                if ((lowerName.contains("dttdrtaddons") || lowerName.contains("accarcaddons"))
+                        && Files.isWritable(parent)) {
                     return norm;
                 }
             }
@@ -380,8 +421,18 @@ public final class UpdateChecker {
                 list.forEach(p -> {
                     try {
                         String name = p.getFileName().toString().toLowerCase(Locale.ROOT);
-                        if (Files.isRegularFile(p) && (name.endsWith(".part") || name.endsWith(".tmp"))) {
+                        if (!Files.isRegularFile(p)) {
+                            return;
+                        }
+                        if (name.endsWith(".part") || name.endsWith(".tmp") || "updater-runner.jar".equals(name)) {
                             Files.deleteIfExists(p);
+                            return;
+                        }
+                        if (name.startsWith("dttdrtaddons-") && name.endsWith(".jar")) {
+                            String stagedVer = extractVersion(name);
+                            if (stagedVer != null && compareVersions(stagedVer, currentVersion) <= 0) {
+                                Files.deleteIfExists(p);
+                            }
                         }
                     } catch (Throwable ignored) {
                     }
@@ -410,9 +461,9 @@ public final class UpdateChecker {
             return FabricLoader.getInstance()
                     .getModContainer(DttdrtAddons.MOD_ID)
                     .map(c -> c.getMetadata().getVersion().getFriendlyString())
-                    .orElse("1.1.8");
+                    .orElse("1.1.9");
         } catch (Throwable ignored) {
-            return "1.1.8";
+            return "1.1.9";
         }
     }
 
@@ -421,9 +472,9 @@ public final class UpdateChecker {
             return FabricLoader.getInstance()
                     .getModContainer("minecraft")
                     .map(c -> c.getMetadata().getVersion().getFriendlyString())
-                    .orElse("26.1.2");
+                    .orElse("26.2");
         } catch (Throwable ignored) {
-            return "26.1.2";
+            return "26.2";
         }
     }
 
@@ -432,7 +483,7 @@ public final class UpdateChecker {
         if (latestEl != null && latestEl.isJsonObject()) {
             ReleaseInfo info = parseReleaseObject(latestEl.getAsJsonObject(), mcVersion);
             if (info != null) {
-                return info;
+                return ensureMatchingAsset(info, getString(latestEl.getAsJsonObject(), "tag_name"), mcVersion);
             }
         }
 
@@ -440,9 +491,10 @@ public final class UpdateChecker {
         if (releasesEl != null && releasesEl.isJsonArray() && !releasesEl.getAsJsonArray().isEmpty()) {
             JsonElement first = releasesEl.getAsJsonArray().get(0);
             if (first.isJsonObject()) {
-                ReleaseInfo info = parseReleaseObject(first.getAsJsonObject(), mcVersion);
+                JsonObject obj = first.getAsJsonObject();
+                ReleaseInfo info = parseReleaseObject(obj, mcVersion);
                 if (info != null) {
-                    return info;
+                    return ensureMatchingAsset(info, getString(obj, "tag_name"), mcVersion);
                 }
             }
         }
@@ -454,7 +506,8 @@ public final class UpdateChecker {
                 String tagName = getString(first.getAsJsonObject(), "name");
                 String ver = extractVersion(tagName);
                 if (ver != null) {
-                    return new ReleaseInfo(ver, RELEASES_PAGE_URL, null);
+                    ReleaseAsset asset = resolveAssetForTag(tagName, ver, mcVersion);
+                    return new ReleaseInfo(ver, REPO_URL + "/releases/tag/" + tagName, asset);
                 }
             }
         }
@@ -476,11 +529,12 @@ public final class UpdateChecker {
                 }
             }
             if (bestVer != null) {
-                return new ReleaseInfo(bestVer, REPO_URL, null);
+                ReleaseAsset asset = resolveAssetForTag("v" + bestVer, bestVer, mcVersion);
+                return new ReleaseInfo(bestVer, REPO_URL + "/releases/tag/v" + bestVer, asset);
             }
         }
 
-        ReleaseInfo atomInfo = fetchFromReleasesAtom();
+        ReleaseInfo atomInfo = fetchFromReleasesAtom(mcVersion);
         if (atomInfo != null) {
             return atomInfo;
         }
@@ -488,7 +542,68 @@ public final class UpdateChecker {
         return null;
     }
 
-    private static ReleaseInfo fetchFromReleasesAtom() {
+    private static ReleaseInfo ensureMatchingAsset(ReleaseInfo info, String tagName, String mcVersion) {
+        if (info.matchingAsset() != null) {
+            return info;
+        }
+        String tag = (tagName != null && !tagName.isBlank()) ? tagName : extractTagFromUrl(info.url(), info.version());
+        ReleaseAsset asset = resolveAssetForTag(tag, info.version(), mcVersion);
+        return new ReleaseInfo(info.version(), info.url(), asset);
+    }
+
+    private static String extractTagFromUrl(String url, String fallbackVer) {
+        if (url != null) {
+            int idx = url.lastIndexOf("/tag/");
+            if (idx >= 0 && idx + 5 < url.length()) {
+                String tag = url.substring(idx + 5);
+                int q = tag.indexOf('?');
+                if (q >= 0) tag = tag.substring(0, q);
+                int h = tag.indexOf('#');
+                if (h >= 0) tag = tag.substring(0, h);
+                if (!tag.isBlank()) return tag;
+            }
+        }
+        return (fallbackVer != null && !fallbackVer.isBlank()) ? ("v" + fallbackVer) : "";
+    }
+
+    private static ReleaseAsset resolveAssetForTag(String tag, String version, String mcVersion) {
+        String effectiveTag = (tag != null && !tag.isBlank()) ? tag.trim() : ("v" + version);
+        String suffix = "-mc" + mcVersion.toLowerCase(Locale.ROOT) + ".jar";
+        try {
+            HttpResult resp = HttpTransportHelper.send(
+                    EXPANDED_ASSETS_PREFIX + effectiveTag,
+                    "GET",
+                    null,
+                    Map.of(
+                            "Accept", "text/html,application/xhtml+xml",
+                            "User-Agent", "DttdrtAddons/" + currentVersion
+                    ),
+                    10
+            );
+            if (resp.statusCode() >= 200 && resp.statusCode() < 300 && !resp.body().isBlank()) {
+                Matcher m = EXPANDED_ASSET_HREF_PATTERN.matcher(resp.body());
+                while (m.find()) {
+                    String href = m.group(1);
+                    String fullUrl = href.startsWith("http") ? href : ("https://github.com" + href);
+                    int slash = fullUrl.lastIndexOf('/');
+                    String fileName = slash >= 0 ? fullUrl.substring(slash + 1) : fullUrl;
+                    String lower = fileName.toLowerCase(Locale.ROOT);
+                    if (lower.startsWith("dttdrtaddons-") && !lower.contains("nowhitelist") && lower.endsWith(suffix)) {
+                        return new ReleaseAsset(fileName, fullUrl, -1L, null);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        if (version != null && !version.isBlank()) {
+            String fallbackName = "DttdrtAddons-" + version + "-mc" + mcVersion + ".jar";
+            String fallbackUrl = REPO_URL + "/releases/download/" + effectiveTag + "/" + fallbackName;
+            return new ReleaseAsset(fallbackName, fallbackUrl, -1L, null);
+        }
+        return null;
+    }
+
+    private static ReleaseInfo fetchFromReleasesAtom(String mcVersion) {
         try {
             HttpResult resp = HttpTransportHelper.send(
                     RELEASES_ATOM_URL,
@@ -509,7 +624,9 @@ public final class UpdateChecker {
                     }
                     String ver = extractVersion(link);
                     if (ver != null) {
-                        return new ReleaseInfo(ver, link, null);
+                        String tag = extractTagFromUrl(link, ver);
+                        ReleaseAsset asset = resolveAssetForTag(tag, ver, mcVersion);
+                        return new ReleaseInfo(ver, link, asset);
                     }
                 }
             }
