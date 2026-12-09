@@ -123,6 +123,15 @@
 
   "dttdrtaddons.combat.damage_header": "Damage Tracker",
   "dttdrtaddons.combat.damage_enable": "Enable Damage Tracker",
+  "dttdrtaddons.combat.ghast_header": "Ghast Sound Mute",
+  "dttdrtaddons.combat.ghast_mute_enable": "Mute Ghast Sounds",
+  "dttdrtaddons.combat.t5_wolf_header": "T5 Wolf Slayer Solver",
+  "dttdrtaddons.combat.t5_wolf_enable": "Enable T5 Wolf Solver",
+  "dttdrtaddons.combat.t5_wolf_show_tracer": "Show Crosshair Tracer",
+  "dttdrtaddons.combat.t5_wolf_show_highlight": "Show Entity Highlight",
+  "dttdrtaddons.combat.t5_wolf_force_nearest": "Force Nearest Boss",
+  "dttdrtaddons.combat.t5_wolf_tracer_color": "Tracer Color",
+  "dttdrtaddons.combat.t5_wolf_highlight_color": "Highlight Color",
 
   "dttdrtaddons.custom.top_line_header": "Top Accent Line Color",
   "dttdrtaddons.custom.bg_header": "Market HUD Background",

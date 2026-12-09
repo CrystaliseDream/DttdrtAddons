@@ -14,17 +14,23 @@ import net.minecraft.client.Minecraft;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Global singleton state holder for the Market Monitor GUI.
  * Keeps AH and BZ search queries & selected items strictly independent,
- * enforces a 10s manual refresh cooldown to avoid API rate-limits,
+ * enforces a 5s manual refresh cooldown to avoid API rate-limits,
  * and stores interactive price history series.
  */
 public class MarketState {
-    public static final long REFRESH_COOLDOWN_MS = 10_000L; // 10s safe minimum interval
+    public static final long REFRESH_COOLDOWN_MS = 5_000L; // 5s safe minimum interval
 
     private static MarketState instance;
+
+    private final AtomicLong ahRequestSeq = new AtomicLong();
+    private final AtomicLong bzRequestSeq = new AtomicLong();
+    private final AtomicLong ahHistorySeq = new AtomicLong();
+    private final AtomicLong bzHistorySeq = new AtomicLong();
 
     private String selectedCategory = "ah/bz";
     private String mode = "AH"; // "AH" or "BZ"
@@ -111,6 +117,7 @@ public class MarketState {
             this.ahSearchQuery = item.getName();
             this.ahDisplayLimit = 7;
             if (changed) {
+                this.lowestBins = new ArrayList<>();
                 this.ahHistoryPoints = new ArrayList<>();
                 this.ahComparePoints = new ArrayList<>();
             }
@@ -122,6 +129,7 @@ public class MarketState {
             this.bzSearchQuery = item.getName();
             this.bzOrderLimit = 6;
             if (changed) {
+                this.bazaarSummary = null;
                 this.bzHistoryPoints = new ArrayList<>();
                 this.bzComparePoints = new ArrayList<>();
             }
@@ -189,7 +197,7 @@ public class MarketState {
 
     /**
      * Fixed-interval comparison series: AH uses 1-hour intervals ("day"/"week"),
-     * BZ uses 2-hour intervals ("week").
+     * BZ uses 1-hour high-resolution series ("hour").
      */
     public List<PriceHistoryPoint> getComparisonHistoryPoints() {
         return "AH".equalsIgnoreCase(mode) ? ahComparePoints : bzComparePoints;
@@ -205,17 +213,23 @@ public class MarketState {
         if (!WhitelistManager.isAuthorized()) return;
         SkyblockItem target = getSelectedItem();
         if (target == null || isLoading) return;
+        final String itemId = target.getId();
+        final long reqId = ahRequestSeq.incrementAndGet();
         this.ahDisplayLimit += 10;
         this.isLoading = true;
         this.statusMessage = "Loading more...";
-        CoflnetAhApi.getLowestBinsAsync(target.getId(), this.ahDisplayLimit)
+        CoflnetAhApi.getLowestBinsAsync(itemId, this.ahDisplayLimit, false)
                 .thenAccept(listings -> scheduleClientTask(() -> {
+                    if (reqId != ahRequestSeq.get() || ahSelectedItem == null || !itemId.equals(ahSelectedItem.getId())) {
+                        return;
+                    }
                     this.lowestBins = listings;
                     this.isLoading = false;
                     this.statusMessage = "Updated " + java.time.LocalTime.now().toString().substring(0, 8);
                 }))
                 .exceptionally(t -> {
                     scheduleClientTask(() -> {
+                        if (reqId != ahRequestSeq.get()) return;
                         this.isLoading = false;
                         this.statusMessage = "AH fetch failed";
                     });
@@ -227,11 +241,16 @@ public class MarketState {
         if (!WhitelistManager.isAuthorized()) return;
         SkyblockItem target = getSelectedItem();
         if (target == null || isLoading) return;
+        final String itemId = target.getId();
+        final long reqId = bzRequestSeq.incrementAndGet();
         this.bzOrderLimit += 10;
         this.isLoading = true;
         this.statusMessage = "Loading more...";
-        HypixelBazaarApi.getBazaarSummaryAsync(target.getId())
+        HypixelBazaarApi.getBazaarSummaryAsync(itemId, false)
                 .thenAccept(summary -> scheduleClientTask(() -> {
+                    if (reqId != bzRequestSeq.get() || bzSelectedItem == null || !itemId.equals(bzSelectedItem.getId())) {
+                        return;
+                    }
                     if (summary != null) {
                         this.bazaarSummary = summary;
                     }
@@ -240,6 +259,7 @@ public class MarketState {
                 }))
                 .exceptionally(t -> {
                     scheduleClientTask(() -> {
+                        if (reqId != bzRequestSeq.get()) return;
                         this.isLoading = false;
                         this.statusMessage = "BZ fetch failed";
                     });
@@ -264,32 +284,43 @@ public class MarketState {
         SkyblockItem target = getSelectedItem();
         if (target == null) return;
 
+        final String itemId = target.getId();
         this.isLoading = true;
         this.statusMessage = "Fetching...";
 
         if ("AH".equalsIgnoreCase(mode)) {
-            CoflnetAhApi.getLowestBinsAsync(target.getId(), this.ahDisplayLimit)
+            final long reqId = ahRequestSeq.incrementAndGet();
+            CoflnetAhApi.getLowestBinsAsync(itemId, this.ahDisplayLimit, isManual)
                     .thenAccept(listings -> scheduleClientTask(() -> {
+                        if (reqId != ahRequestSeq.get() || ahSelectedItem == null || !itemId.equals(ahSelectedItem.getId())) {
+                            return;
+                        }
                         this.lowestBins = listings;
                         this.isLoading = false;
                         this.statusMessage = "Updated " + java.time.LocalTime.now().toString().substring(0, 8);
                     }))
                     .exceptionally(t -> {
                         scheduleClientTask(() -> {
+                            if (reqId != ahRequestSeq.get()) return;
                             this.isLoading = false;
                             this.statusMessage = "AH fetch failed";
                         });
                         return null;
                     });
         } else {
-            HypixelBazaarApi.getBazaarSummaryAsync(target.getId())
+            final long reqId = bzRequestSeq.incrementAndGet();
+            HypixelBazaarApi.getBazaarSummaryAsync(itemId, isManual)
                     .thenAccept(summary -> scheduleClientTask(() -> {
+                        if (reqId != bzRequestSeq.get() || bzSelectedItem == null || !itemId.equals(bzSelectedItem.getId())) {
+                            return;
+                        }
                         this.bazaarSummary = summary;
                         this.isLoading = false;
                         this.statusMessage = "Updated " + java.time.LocalTime.now().toString().substring(0, 8);
                     }))
                     .exceptionally(t -> {
                         scheduleClientTask(() -> {
+                            if (reqId != bzRequestSeq.get()) return;
                             this.isLoading = false;
                             this.statusMessage = "BZ fetch failed";
                         });
@@ -300,17 +331,53 @@ public class MarketState {
         fetchHistoryOnlyAsync();
     }
 
+    public void refreshForAlertAsync(Runnable onUpdated) {
+        if (!WhitelistManager.isAuthorized()) return;
+        SkyblockItem target = getSelectedItem();
+        if (target == null) return;
+
+        final String itemId = target.getId();
+        if ("AH".equalsIgnoreCase(mode)) {
+            final long reqId = ahRequestSeq.incrementAndGet();
+            CoflnetAhApi.getLowestBinsAsync(itemId, this.ahDisplayLimit, false)
+                    .thenAccept(listings -> scheduleClientTask(() -> {
+                        if (reqId != ahRequestSeq.get() || ahSelectedItem == null || !itemId.equals(ahSelectedItem.getId())) {
+                            return;
+                        }
+                        this.lowestBins = listings;
+                        if (onUpdated != null) onUpdated.run();
+                    }))
+                    .exceptionally(t -> null);
+        } else {
+            final long reqId = bzRequestSeq.incrementAndGet();
+            HypixelBazaarApi.getBazaarSummaryAsync(itemId, false)
+                    .thenAccept(summary -> scheduleClientTask(() -> {
+                        if (reqId != bzRequestSeq.get() || bzSelectedItem == null || !itemId.equals(bzSelectedItem.getId())) {
+                            return;
+                        }
+                        if (summary != null) {
+                            this.bazaarSummary = summary;
+                        }
+                        if (onUpdated != null) onUpdated.run();
+                    }))
+                    .exceptionally(t -> null);
+        }
+    }
+
     private void fetchHistoryOnlyAsync() {
         SkyblockItem target = getSelectedItem();
         if (target == null) return;
 
         final String itemId = target.getId();
         if ("AH".equalsIgnoreCase(mode)) {
+            final long seq = ahHistorySeq.incrementAndGet();
             final String range = ahHistoryRange;
             final boolean isOneHourSeries = "day".equalsIgnoreCase(range) || "week".equalsIgnoreCase(range);
             PriceHistoryApi.getAhHistoryAsync(itemId, range)
                     .thenAccept(pts -> scheduleClientTask(() -> {
-                        if (ahSelectedItem == null || !itemId.equals(ahSelectedItem.getId())) return;
+                        if (seq != ahHistorySeq.get() || ahSelectedItem == null || !itemId.equals(ahSelectedItem.getId())) {
+                            return;
+                        }
                         this.ahHistoryPoints = pts;
                         if (isOneHourSeries) {
                             this.ahComparePoints = pts;
@@ -319,28 +386,33 @@ public class MarketState {
             if (!isOneHourSeries) {
                 PriceHistoryApi.getAhHistoryAsync(itemId, "day")
                         .thenAccept(pts -> scheduleClientTask(() -> {
-                            if (ahSelectedItem != null && itemId.equals(ahSelectedItem.getId())) {
-                                this.ahComparePoints = pts;
+                            if (seq != ahHistorySeq.get() || ahSelectedItem == null || !itemId.equals(ahSelectedItem.getId())) {
+                                return;
                             }
+                            this.ahComparePoints = pts;
                         }));
             }
         } else {
+            final long seq = bzHistorySeq.incrementAndGet();
             final String range = bzHistoryRange;
-            final boolean isTwoHourSeries = "week".equalsIgnoreCase(range);
+            final boolean isHourSeries = "hour".equalsIgnoreCase(range);
             PriceHistoryApi.getBazaarHistoryAsync(itemId, range)
                     .thenAccept(pts -> scheduleClientTask(() -> {
-                        if (bzSelectedItem == null || !itemId.equals(bzSelectedItem.getId())) return;
+                        if (seq != bzHistorySeq.get() || bzSelectedItem == null || !itemId.equals(bzSelectedItem.getId())) {
+                            return;
+                        }
                         this.bzHistoryPoints = pts;
-                        if (isTwoHourSeries) {
+                        if (isHourSeries) {
                             this.bzComparePoints = pts;
                         }
                     }));
-            if (!isTwoHourSeries) {
-                PriceHistoryApi.getBazaarHistoryAsync(itemId, "week")
+            if (!isHourSeries) {
+                PriceHistoryApi.getBazaarHistoryAsync(itemId, "hour")
                         .thenAccept(pts -> scheduleClientTask(() -> {
-                            if (bzSelectedItem != null && itemId.equals(bzSelectedItem.getId())) {
-                                this.bzComparePoints = pts;
+                            if (seq != bzHistorySeq.get() || bzSelectedItem == null || !itemId.equals(bzSelectedItem.getId())) {
+                                return;
                             }
+                            this.bzComparePoints = pts;
                         }));
             }
         }

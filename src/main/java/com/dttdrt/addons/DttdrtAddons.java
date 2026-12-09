@@ -7,6 +7,8 @@ import com.dttdrt.addons.core.feature.FeatureManager;
 import com.dttdrt.addons.core.log.ModLogManager;
 import com.dttdrt.addons.core.update.UpdateChecker;
 import com.dttdrt.addons.features.combat.DamageTrackerFeature;
+import com.dttdrt.addons.features.combat.MuteGhastSoundsFeature;
+import com.dttdrt.addons.features.combat.T5WolfSolverFeature;
 import com.dttdrt.addons.features.custom.CustomNameFeature;
 import com.dttdrt.addons.features.custom.HideArmorFeature;
 import com.dttdrt.addons.features.freecam.FreeCamFeature;
@@ -128,6 +130,8 @@ public class DttdrtAddons implements ClientModInitializer {
         FeatureManager.register(new HideArmorFeature());
         FeatureManager.register(new FreeCamFeature());
         FeatureManager.register(new DamageTrackerFeature());
+        FeatureManager.register(new MuteGhastSoundsFeature());
+        FeatureManager.register(new T5WolfSolverFeature());
 
         // 4. Register client commands (/da, /daapply, /daretry) - always available even when unauthorized
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
@@ -252,7 +256,7 @@ public class DttdrtAddons implements ClientModInitializer {
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> UpdateChecker.launchStagedUpdateIfReady());
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             ModConfig.save();
-            StorageData.getInstance().saveSync();
+            StorageData.saveIfLoadedSync();
             ProfitDataStore.getInstance().saveSync();
             UpdateChecker.launchStagedUpdateIfReady();
         }));

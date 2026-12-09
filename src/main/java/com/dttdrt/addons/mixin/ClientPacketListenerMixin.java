@@ -2,6 +2,7 @@ package com.dttdrt.addons.mixin;
 
 import com.dttdrt.addons.DttdrtAddons;
 import com.dttdrt.addons.core.auth.WhitelistManager;
+import com.dttdrt.addons.features.combat.T5WolfSolverFeature;
 import com.dttdrt.addons.features.freecam.FreeCamFeature;
 import com.dttdrt.addons.features.mining.CrystalHollowsTracker;
 import com.dttdrt.addons.features.mining.CrystalWishingCompassSolver;
@@ -21,6 +22,7 @@ import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
 import net.minecraft.network.protocol.game.ClientboundLoginPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 import net.minecraft.network.protocol.game.ClientboundRespawnPacket;
+import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.sounds.SoundEvent;
@@ -95,6 +97,7 @@ public class ClientPacketListenerMixin {
         String msg = packet.content().getString();
         if (packet.overlay()) {
             MiningProfitFeature.onActionBarMessage(msg);
+            T5WolfSolverFeature.onChatMessage(msg, true);
             return;
         }
         CrystalHollowsTracker.onChatMessage(msg);
@@ -102,6 +105,7 @@ public class ClientPacketListenerMixin {
         MiningProfitFeature.onChatComponent(packet.content());
         ScathaProfitFeature.onChatComponent(packet.content());
         NucleusProfitFeature.onChatComponent(packet.content());
+        T5WolfSolverFeature.onChatMessage(msg, false);
     }
 
     @Inject(method = "handleSoundEvent", at = @At("RETURN"))
@@ -146,5 +150,10 @@ public class ClientPacketListenerMixin {
     @Inject(method = "handleMovePlayer", at = @At("RETURN"))
     private void dttdrt$onMovePlayer(ClientboundPlayerPositionPacket packet, CallbackInfo ci) {
         FreeCamFeature.disableIfActive("teleport_packet");
+    }
+
+    @Inject(method = "handleSetEntityPassengersPacket(Lnet/minecraft/network/protocol/game/ClientboundSetPassengersPacket;)V", at = @At("RETURN"), remap = false)
+    private void dttdrt$onSetPassengers(ClientboundSetPassengersPacket packet, CallbackInfo ci) {
+        T5WolfSolverFeature.onSetPassengersPacket(packet);
     }
 }

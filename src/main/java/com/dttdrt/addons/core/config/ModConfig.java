@@ -147,6 +147,13 @@ public class ModConfig {
 
     // Combat
     public boolean damageTrackerEnabled = false;
+    public boolean muteGhastSoundsEnabled = false;
+    public boolean t5WolfSolverEnabled = false;
+    public boolean t5WolfShowTracer = true;
+    public boolean t5WolfShowHighlight = true;
+    public int t5WolfTracerColor = 0xFF22FF66;
+    public int t5WolfHighlightColor = 0xFF22FF66;
+    public boolean t5WolfForceNearestBoss = false;
 
     // FreeCam (100% pure client-side detached camera)
     public String freecamKey = "key.keyboard.unknown";
@@ -283,6 +290,16 @@ public class ModConfig {
             instance.customNameColor = 0xFFFF55FF;
         } else {
             instance.customNameColor |= 0xFF000000;
+        }
+        if (instance.t5WolfTracerColor == 0) {
+            instance.t5WolfTracerColor = 0xFF22FF66;
+        } else {
+            instance.t5WolfTracerColor |= 0xFF000000;
+        }
+        if (instance.t5WolfHighlightColor == 0) {
+            instance.t5WolfHighlightColor = 0xFF22FF66;
+        } else {
+            instance.t5WolfHighlightColor |= 0xFF000000;
         }
     }
 

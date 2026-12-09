@@ -86,6 +86,7 @@ public class StorageOverlayScreen extends Screen {
     private Measurements measurements = new Measurements();
 
     private String searchCache = null;
+    private long searchCacheVersion = -1L;
     private Set<StoragePageSlot> filteredPagesCache = Set.of();
 
     private Screen textInputOwner = null;
@@ -545,10 +546,11 @@ public class StorageOverlayScreen extends Screen {
     public Set<StoragePageSlot> getFilteredPages() {
         String searchValue = searchText != null ? searchText : "";
         StorageData data = StorageData.getInstance();
-        Map<StoragePageSlot, StorageData.StorageInventory> snap = data.snapshotInventories();
-        if (searchCache != null && searchCache.equals(searchValue)) {
+        long ver = data.getVersion();
+        if (searchCache != null && searchCache.equals(searchValue) && searchCacheVersion == ver) {
             return filteredPagesCache;
         }
+        Map<StoragePageSlot, StorageData.StorageInventory> snap = data.snapshotInventories();
         Set<StoragePageSlot> result = new HashSet<>();
         for (Map.Entry<StoragePageSlot, StorageData.StorageInventory> entry : snap.entrySet()) {
             VirtualInventory vi = entry.getValue().inventory;
@@ -572,6 +574,7 @@ public class StorageOverlayScreen extends Screen {
             }
         }
         searchCache = searchValue;
+        searchCacheVersion = ver;
         filteredPagesCache = result;
         return result;
     }
