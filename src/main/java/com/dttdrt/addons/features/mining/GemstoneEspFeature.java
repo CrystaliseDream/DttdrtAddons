@@ -71,6 +71,8 @@ public class GemstoneEspFeature implements Feature {
 
     private record GemstoneEntry(BlockPos pos, Gemstone gemstone) {}
 
+    private static final Gemstone[] GEMSTONES = Gemstone.values();
+
     private static final int CH_MIN_X = 203;
     private static final int CH_MAX_X = 822;
     private static final int CH_MIN_Y = 32;
@@ -279,7 +281,7 @@ public class GemstoneEspFeature implements Feature {
     private static Gemstone matchGemstone(BlockState state) {
         if (state.isAir()) return null;
         Block block = state.getBlock();
-        for (Gemstone gem : Gemstone.values()) {
+        for (Gemstone gem : GEMSTONES) {
             if (block == gem.paneBlock || block == gem.glassBlock) {
                 return gem;
             }

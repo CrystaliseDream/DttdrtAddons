@@ -1,17 +1,21 @@
 package com.dttdrt.addons.core.update;
 
 import java.io.IOException;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Detached pure-JDK helper process executed from the newly downloaded jar after the
- * Minecraft JVM exits, safely replacing the old mod jar once Windows file locks release.
+ * Detached pure-JDK helper process executed from the newly downloaded jar.
+ * Waits on the OS-level shared instance lock held by the Minecraft JVM (plus parent PID fallback),
+ * then atomically promotes the staged jar into mods/ and removes the old jar.
  */
 public final class SelfUpdaterMain {
 
@@ -22,28 +26,62 @@ public final class SelfUpdaterMain {
         if (args == null || args.length < 5) {
             return;
         }
-        long parentPid;
-        try {
-            parentPid = Long.parseLong(args[0]);
-        } catch (NumberFormatException e) {
-            return;
+
+        final Path lockFile;
+        final long parentPid;
+        final Path oldJar;
+        final Path stagedJar;
+        final Path targetJar;
+        final Path logFile;
+
+        if (args.length >= 6) {
+            lockFile = Path.of(args[0]).toAbsolutePath().normalize();
+            parentPid = parseLongSafe(args[1], -1L);
+            oldJar = Path.of(args[2]).toAbsolutePath().normalize();
+            stagedJar = Path.of(args[3]).toAbsolutePath().normalize();
+            targetJar = Path.of(args[4]).toAbsolutePath().normalize();
+            logFile = Path.of(args[5]).toAbsolutePath().normalize();
+        } else {
+            lockFile = null;
+            parentPid = parseLongSafe(args[0], -1L);
+            oldJar = Path.of(args[1]).toAbsolutePath().normalize();
+            stagedJar = Path.of(args[2]).toAbsolutePath().normalize();
+            targetJar = Path.of(args[3]).toAbsolutePath().normalize();
+            logFile = Path.of(args[4]).toAbsolutePath().normalize();
         }
-        Path oldJar = Path.of(args[1]).toAbsolutePath().normalize();
-        Path stagedJar = Path.of(args[2]).toAbsolutePath().normalize();
-        Path targetJar = Path.of(args[3]).toAbsolutePath().normalize();
-        Path logFile = Path.of(args[4]).toAbsolutePath().normalize();
 
         StringBuilder log = new StringBuilder();
         log.append("[").append(Instant.now()).append("] SelfUpdaterMain started for PID ")
                 .append(parentPid).append('\n')
+                .append("  lockFile=").append(lockFile).append('\n')
                 .append("  oldJar=").append(oldJar).append('\n')
                 .append("  stagedJar=").append(stagedJar).append('\n')
                 .append("  targetJar=").append(targetJar).append('\n');
         writeLog(logFile, log.toString());
 
+        FileChannel lockChannel = null;
+        FileLock exclusiveLock = null;
         try {
-            waitForParentExit(parentPid);
-            Thread.sleep(600L);
+            if (lockFile != null) {
+                Path lockParent = lockFile.getParent();
+                if (lockParent != null) {
+                    Files.createDirectories(lockParent);
+                }
+                lockChannel = FileChannel.open(
+                        lockFile,
+                        StandardOpenOption.CREATE,
+                        StandardOpenOption.READ,
+                        StandardOpenOption.WRITE
+                );
+                exclusiveLock = lockChannel.lock(0L, Long.MAX_VALUE, false);
+                log.append("[").append(Instant.now()).append("] Acquired exclusive instance lock.\n");
+                writeLog(logFile, log.toString());
+            }
+
+            if (parentPid > 0L) {
+                waitForParentExit(parentPid);
+            }
+            Thread.sleep(250L);
 
             if (!Files.isRegularFile(stagedJar) || Files.size(stagedJar) < 1024L) {
                 log.append("ABORT: staged jar missing or invalid.\n");
@@ -66,7 +104,7 @@ public final class SelfUpdaterMain {
                 return;
             }
             moveWithRetry(tempTarget, targetJar, 30, 500L);
-            log.append("Installed new jar: ").append(targetJar).append('\n');
+            log.append("[").append(Instant.now()).append("] Installed new jar: ").append(targetJar).append('\n');
 
             // 2. Remove old jar (or relocate out of mods/ if deletion briefly stays locked)
             if (!oldJar.equals(targetJar) && Files.exists(oldJar)) {
@@ -94,8 +132,29 @@ public final class SelfUpdaterMain {
             log.append("SUCCESS\n");
         } catch (Throwable t) {
             log.append("ERROR: ").append(t.getClass().getName()).append(": ").append(t.getMessage()).append('\n');
+        } finally {
+            if (exclusiveLock != null) {
+                try {
+                    exclusiveLock.release();
+                } catch (Throwable ignored) {
+                }
+            }
+            if (lockChannel != null) {
+                try {
+                    lockChannel.close();
+                } catch (Throwable ignored) {
+                }
+            }
         }
         writeLog(logFile, log.toString());
+    }
+
+    private static long parseLongSafe(String raw, long fallback) {
+        try {
+            return Long.parseLong(raw);
+        } catch (Throwable ignored) {
+            return fallback;
+        }
     }
 
     private static void waitForParentExit(long pid) {

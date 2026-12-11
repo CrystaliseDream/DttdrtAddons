@@ -50,7 +50,7 @@ public class PlayerNameResolver {
         CompletableFuture<String> future = IN_FLIGHT.computeIfAbsent(cleanUuid, id -> {
             HttpRequest req = HttpRequest.newBuilder()
                     .uri(URI.create(MOJANG_PROFILE_URL + id))
-                    .header("User-Agent", "DttdrtAddons/1.1.9")
+                    .header("User-Agent", "DttdrtAddons/1.2.0")
                     .timeout(Duration.ofSeconds(8))
                     .GET()
                     .build();

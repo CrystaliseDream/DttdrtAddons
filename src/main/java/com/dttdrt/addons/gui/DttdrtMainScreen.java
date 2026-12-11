@@ -7,6 +7,7 @@ import com.dttdrt.addons.core.config.ModConfig;
 import com.dttdrt.addons.core.feature.FeatureManager;
 import com.dttdrt.addons.core.lang.ModLang;
 import com.dttdrt.addons.core.log.ModLogManager;
+import com.dttdrt.addons.features.combat.T5WolfSolverFeature;
 import com.dttdrt.addons.features.custom.CustomNameFeature;
 import com.dttdrt.addons.features.freecam.FreeCamFeature;
 import com.dttdrt.addons.features.market.MarketState;
@@ -166,13 +167,14 @@ public class DttdrtMainScreen extends Screen {
     private static final int FIXED_SEARCH_H = 52;
     private static final int TOP_LINE_H = 3;
 
-    private static final String[] SECTIONS = new String[]{"Market", "Mining", "Combat", "Custom", "Debug"};
+    private static final String[] SECTIONS = new String[]{"Market", "Mining", "Combat", "Custom", "Debug", "Toolbox"};
     private static final String[] SECTION_LANG_KEYS = new String[]{
             "dttdrtaddons.section.market",
             "dttdrtaddons.section.mining",
             "dttdrtaddons.section.combat",
             "dttdrtaddons.section.custom",
-            "dttdrtaddons.section.debug"
+            "dttdrtaddons.section.debug",
+            "dttdrtaddons.section.toolbox"
     };
 
     // Frame-rate independent animations
@@ -209,8 +211,8 @@ public class DttdrtMainScreen extends Screen {
     // Section focus & dimming tracking
     private int activeSectionIdx = 0;
     private int lockedFocusSectionIdx = -1; // Preserved while smoothly scrolling to clicked/sidebar section
-    private final float[] sectionDimAnims = new float[]{0.0f, 0.8f, 0.8f, 0.8f, 0.8f};
-    private final float[] sidebarIndHeightAnims = new float[]{18.0f, 4.0f, 4.0f, 4.0f, 4.0f};
+    private final float[] sectionDimAnims = new float[]{0.0f, 0.8f, 0.8f, 0.8f, 0.8f, 0.8f};
+    private final float[] sidebarIndHeightAnims = new float[]{18.0f, 4.0f, 4.0f, 4.0f, 4.0f, 4.0f};
     private final int[] sectionStartY = new int[SECTIONS.length];
     private final int[] sectionScreenTop = new int[SECTIONS.length];
     private final int[] sectionScreenBot = new int[SECTIONS.length];
@@ -1307,10 +1309,10 @@ public class DttdrtMainScreen extends Screen {
                 "Mute Ghast", "Ghast", "Sound", "Audio", "Scream",
                 "dttdrtaddons.combat.ghast_header", "dttdrtaddons.combat.ghast_mute_enable",
                 "T5 Wolf", "Wolf", "Sven", "Slayer", "Packmaster", "Solver", "Possess",
-                "Tracer", "Highlight", "Color", "Palette", "Nearest", "Force",
+                "Tracer", "Highlight", "Hide", "Fake", "Color", "Palette", "Nearest", "Force",
                 "dttdrtaddons.combat.t5_wolf_header", "dttdrtaddons.combat.t5_wolf_enable",
                 "dttdrtaddons.combat.t5_wolf_show_tracer", "dttdrtaddons.combat.t5_wolf_show_highlight",
-                "dttdrtaddons.combat.t5_wolf_force_nearest",
+                "dttdrtaddons.combat.t5_wolf_hide_fake", "dttdrtaddons.combat.t5_wolf_force_nearest",
                 "dttdrtaddons.combat.t5_wolf_tracer_color", "dttdrtaddons.combat.t5_wolf_highlight_color");
         if (combatMatches) {
             GuiBatchHelper.beginScope(g);
@@ -1337,17 +1339,20 @@ public class DttdrtMainScreen extends Screen {
             }
 
             if (matchesFilter("Combat", "dttdrtaddons.section.combat", "T5 Wolf", "Wolf", "Sven", "Slayer",
-                    "Packmaster", "Solver", "Possess", "Tracer", "Highlight", "Color", "Palette", "Nearest", "Force",
+                    "Packmaster", "Solver", "Possess", "Tracer", "Highlight", "Hide", "Fake", "Color", "Palette", "Nearest", "Force",
                     "dttdrtaddons.combat.t5_wolf_header", "dttdrtaddons.combat.t5_wolf_enable",
                     "dttdrtaddons.combat.t5_wolf_show_tracer", "dttdrtaddons.combat.t5_wolf_show_highlight",
-                    "dttdrtaddons.combat.t5_wolf_force_nearest",
+                    "dttdrtaddons.combat.t5_wolf_hide_fake", "dttdrtaddons.combat.t5_wolf_force_nearest",
                     "dttdrtaddons.combat.t5_wolf_tracer_color", "dttdrtaddons.combat.t5_wolf_highlight_color")) {
                 curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.combat.t5_wolf_header"), viewTop, viewBottom);
                 if (matchesFilter("Combat", "dttdrtaddons.section.combat", "T5 Wolf", "Wolf", "Sven", "Slayer",
                         "Packmaster", "Solver", "dttdrtaddons.combat.t5_wolf_enable")) {
                     curY = drawFormCheckBox(g, 2, "t5_wolf_solver_enabled", x, curY, w,
                             ModLang.tr("dttdrtaddons.combat.t5_wolf_enable"), 0,
-                            cfg.t5WolfSolverEnabled, v -> cfg.t5WolfSolverEnabled = v, viewTop, viewBottom, mouseX, mouseY, dt);
+                            cfg.t5WolfSolverEnabled, v -> {
+                                cfg.t5WolfSolverEnabled = v;
+                                T5WolfSolverFeature.onConfigChanged();
+                            }, viewTop, viewBottom, mouseX, mouseY, dt);
                     curY += ITEM_SPACING_V2;
                 }
                 if (matchesFilter("Combat", "dttdrtaddons.section.combat", "T5 Wolf", "Wolf", "Tracer",
@@ -1361,7 +1366,20 @@ public class DttdrtMainScreen extends Screen {
                         "dttdrtaddons.combat.t5_wolf_show_highlight")) {
                     curY = drawFormCheckBox(g, 2, "t5_wolf_show_highlight", x, curY, w,
                             ModLang.tr("dttdrtaddons.combat.t5_wolf_show_highlight"), 1,
-                            cfg.t5WolfShowHighlight, v -> cfg.t5WolfShowHighlight = v, viewTop, viewBottom, mouseX, mouseY, dt);
+                            cfg.t5WolfShowHighlight, v -> {
+                                cfg.t5WolfShowHighlight = v;
+                                T5WolfSolverFeature.onConfigChanged();
+                            }, viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Combat", "dttdrtaddons.section.combat", "T5 Wolf", "Wolf", "Hide", "Fake",
+                        "dttdrtaddons.combat.t5_wolf_hide_fake")) {
+                    curY = drawFormCheckBox(g, 2, "t5_wolf_hide_fake", x, curY, w,
+                            ModLang.tr("dttdrtaddons.combat.t5_wolf_hide_fake"), 1,
+                            cfg.t5WolfHideFakeWolves, v -> {
+                                cfg.t5WolfHideFakeWolves = v;
+                                T5WolfSolverFeature.onConfigChanged();
+                            }, viewTop, viewBottom, mouseX, mouseY, dt);
                     curY += ITEM_SPACING_V2;
                 }
                 if (matchesFilter("Combat", "dttdrtaddons.section.combat", "T5 Wolf", "Wolf", "Force", "Nearest",
@@ -1769,6 +1787,69 @@ public class DttdrtMainScreen extends Screen {
             sectionScreenBot[4] = -1;
             debugLogBoxW = 0;
             debugLogBoxH = 0;
+        }
+
+        // ==========================================
+        // Section 5 (Always Last, Below Debug): Toolbox
+        // ==========================================
+        boolean toolboxMatches = !searching || matchesFilter(
+                "Toolbox", "dttdrtaddons.section.toolbox",
+                "Sifeng", "Sound", "Delete", "Items", "Archfiend", "Helmet", "Laugh", "WOMP",
+                "Rare", "Drop", "Insane", "Crazy", "Volume",
+                "dttdrtaddons.toolbox.sifeng_header",
+                "dttdrtaddons.toolbox.delete_items_sound",
+                "dttdrtaddons.toolbox.rare_drop_sound",
+                "dttdrtaddons.toolbox.sifeng_volume");
+        if (toolboxMatches) {
+            GuiBatchHelper.beginScope(g);
+            sectionStartY[5] = curY - baseOriginY;
+            sectionScreenTop[5] = curY;
+            curY = drawSectionHeader(g, panelX, curY, panelW, ModLang.tr("dttdrtaddons.section.toolbox"),
+                    hadPrevSection, viewTop, viewBottom);
+            hadPrevSection = true;
+
+            if (matchesFilter("Toolbox", "dttdrtaddons.section.toolbox", "Sifeng", "Sound",
+                    "Delete", "Items", "Archfiend", "Helmet", "Laugh", "WOMP",
+                    "Rare", "Drop", "Insane", "Crazy", "Volume",
+                    "dttdrtaddons.toolbox.sifeng_header",
+                    "dttdrtaddons.toolbox.delete_items_sound",
+                    "dttdrtaddons.toolbox.rare_drop_sound",
+                    "dttdrtaddons.toolbox.sifeng_volume")) {
+                curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.toolbox.sifeng_header"), viewTop, viewBottom);
+                if (matchesFilter("Toolbox", "dttdrtaddons.section.toolbox", "Sifeng", "Sound",
+                        "Delete", "Items", "Archfiend", "Helmet", "Laugh", "WOMP",
+                        "dttdrtaddons.toolbox.delete_items_sound")) {
+                    curY = drawFormCheckBox(g, 5, "archfiend_laugh_enabled", x, curY, w,
+                            ModLang.tr("dttdrtaddons.toolbox.delete_items_sound"), 0,
+                            cfg.archfiendLaughEnabled, v -> cfg.archfiendLaughEnabled = v, viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Toolbox", "dttdrtaddons.section.toolbox", "Sifeng", "Sound",
+                        "Rare", "Drop", "Insane", "Crazy", "dttdrtaddons.toolbox.rare_drop_sound")) {
+                    curY = drawFormCheckBox(g, 5, "sifeng_rare_drop_sound_enabled", x, curY, w,
+                            ModLang.tr("dttdrtaddons.toolbox.rare_drop_sound"), 0,
+                            cfg.sifengRareDropSoundEnabled, v -> cfg.sifengRareDropSoundEnabled = v, viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Toolbox", "dttdrtaddons.section.toolbox", "Sifeng", "Sound",
+                        "Delete", "Items", "Rare", "Drop", "Volume", "dttdrtaddons.toolbox.sifeng_volume")) {
+                    curY = drawFormSliderBar(g, 5, 13, x, curY, w,
+                            ModLang.tr("dttdrtaddons.toolbox.sifeng_volume"),
+                            cfg.archfiendLaughVolume + "%",
+                            cfg.archfiendLaughVolume / 500.0, 0.1,
+                            cfg.archfiendLaughVolume == 50, viewTop, viewBottom, mouseX, mouseY, dt);
+                }
+            }
+
+            curY += 36;
+            sectionScreenBot[5] = curY;
+            GuiBatchHelper.endScope(g);
+            drawSectionDimOverlay(g, 5, panelX, sectionScreenTop[5], panelW, sectionScreenBot[5] - sectionScreenTop[5],
+                    searching, viewTop, viewBottom, mouseX, mouseY, dt);
+        } else {
+            sectionStartY[5] = curY - baseOriginY;
+            sectionScreenTop[5] = -1;
+            sectionScreenBot[5] = -1;
         }
 
         if (searching && !hadPrevSection) {
@@ -2992,6 +3073,10 @@ public class DttdrtMainScreen extends Screen {
                 cfg.chromaSaturation = Math.round((float) (norm * 100.0)) / 100.0f;
                 norm = cfg.chromaSaturation;
             }
+            case 13 -> {
+                cfg.archfiendLaughVolume = (int) Math.round(norm * 500.0);
+                norm = cfg.archfiendLaughVolume / 500.0;
+            }
         }
         OsuSoundEngine.playSliderTick(norm);
     }
@@ -3010,6 +3095,7 @@ public class DttdrtMainScreen extends Screen {
             case 10 -> String.format(Locale.ROOT, "%.1f", cfg.chromaSpeed);
             case 11 -> Integer.toString(Math.round(cfg.chromaSize));
             case 12 -> Integer.toString(Math.round(cfg.chromaSaturation * 100.0f));
+            case 13 -> Integer.toString(cfg.archfiendLaughVolume);
             default -> "";
         };
     }
@@ -3070,6 +3156,10 @@ public class DttdrtMainScreen extends Screen {
                 cfg.chromaSaturation = pct / 100.0f;
                 norm = cfg.chromaSaturation;
             }
+            case 13 -> {
+                cfg.archfiendLaughVolume = (int) Math.max(0L, Math.min(500L, Math.round(val)));
+                norm = cfg.archfiendLaughVolume / 500.0;
+            }
             default -> {
                 return false;
             }
@@ -3099,7 +3189,7 @@ public class DttdrtMainScreen extends Screen {
         double delta = switch (sliderId) {
             case 2 -> 50.0;
             case 5, 8, 9 -> 0.05;
-            case 6, 7 -> 5.0;
+            case 6, 7, 13 -> 5.0;
             case 10 -> 0.1;
             default -> 1.0;
         };

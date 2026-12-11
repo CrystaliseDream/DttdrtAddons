@@ -11,6 +11,7 @@ import com.dttdrt.addons.features.mining.NucleusProfitFeature;
 import com.dttdrt.addons.features.mining.ScathaProfitFeature;
 import com.dttdrt.addons.features.party.PartyVoteFeature;
 import com.dttdrt.addons.features.storage.StorageOverlayManager;
+import com.dttdrt.addons.features.toolbox.SifengSoundFeature;
 import com.dttdrt.addons.gui.DttdrtMainScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
@@ -22,6 +23,7 @@ import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
 import net.minecraft.network.protocol.game.ClientboundLoginPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 import net.minecraft.network.protocol.game.ClientboundRespawnPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
 import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
@@ -106,6 +108,7 @@ public class ClientPacketListenerMixin {
         ScathaProfitFeature.onChatComponent(packet.content());
         NucleusProfitFeature.onChatComponent(packet.content());
         T5WolfSolverFeature.onChatMessage(msg, false);
+        SifengSoundFeature.onChatMessage(msg);
     }
 
     @Inject(method = "handleSoundEvent", at = @At("RETURN"))
@@ -155,5 +158,12 @@ public class ClientPacketListenerMixin {
     @Inject(method = "handleSetEntityPassengersPacket(Lnet/minecraft/network/protocol/game/ClientboundSetPassengersPacket;)V", at = @At("RETURN"), remap = false)
     private void dttdrt$onSetPassengers(ClientboundSetPassengersPacket packet, CallbackInfo ci) {
         T5WolfSolverFeature.onSetPassengersPacket(packet);
+    }
+
+    @Inject(method = "handleSetEntityData(Lnet/minecraft/network/protocol/game/ClientboundSetEntityDataPacket;)V", at = @At("TAIL"), remap = false)
+    private void dttdrt$onSetEntityData(ClientboundSetEntityDataPacket packet, CallbackInfo ci) {
+        if (packet != null) {
+            T5WolfSolverFeature.onEntityDataUpdated(packet.id());
+        }
     }
 }

@@ -24,6 +24,8 @@ import java.util.Optional;
  */
 public class CustomNameFeature implements Feature {
 
+    private static final ThreadLocal<StringBuilder> SCRATCH_PLAIN = ThreadLocal.withInitial(() -> new StringBuilder(64));
+
     @Override
     public String getId() {
         return "custom_name";
@@ -142,16 +144,22 @@ public class CustomNameFeature implements Feature {
             return seq;
         }
 
-        StringBuilder plain = new StringBuilder();
+        StringBuilder plain = SCRATCH_PLAIN.get();
+        plain.setLength(0);
         seq.accept((index, style, codePoint) -> {
             plain.appendCodePoint(codePoint);
             return true;
         });
-        if (plain.indexOf(realName) < 0) {
+        int plainLen = plain.length();
+        boolean missing = plainLen < realName.length() || plain.indexOf(realName) < 0;
+        if (plain.capacity() > 4096) {
+            SCRATCH_PLAIN.set(new StringBuilder(64));
+        }
+        if (missing) {
             return seq;
         }
 
-        List<StyledCodePoint> original = new ArrayList<>(plain.length());
+        List<StyledCodePoint> original = new ArrayList<>(plainLen);
         seq.accept((index, style, codePoint) -> {
             original.add(new StyledCodePoint(codePoint, style));
             return true;
@@ -168,17 +176,21 @@ public class CustomNameFeature implements Feature {
             return text;
         }
 
-        StringBuilder plain = new StringBuilder();
+        StringBuilder plain = SCRATCH_PLAIN.get();
+        plain.setLength(0);
         text.visit((style, content) -> {
             plain.append(content);
             return Optional.empty();
         }, Style.EMPTY);
-        if (plain.indexOf(realName) < 0) {
+        String full = (plain.length() >= realName.length() && plain.indexOf(realName) >= 0) ? plain.toString() : null;
+        if (plain.capacity() > 4096) {
+            SCRATCH_PLAIN.set(new StringBuilder(64));
+        }
+        if (full == null) {
             return text;
         }
 
         String nick = ModConfig.getInstance().customNameText;
-        String full = plain.toString();
         List<int[]> matchRanges = findNonOverlappingMatches(full, realName);
         if (matchRanges.isEmpty()) {
             return text;

@@ -4,6 +4,7 @@ import com.dttdrt.addons.core.auth.WhitelistManager;
 import com.dttdrt.addons.core.config.ModConfig;
 import com.dttdrt.addons.core.feature.Feature;
 import com.dttdrt.addons.features.custom.CustomNameFeature;
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Camera;
@@ -20,6 +21,8 @@ import org.joml.Vector3fc;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -28,26 +31,37 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Pure client-side Tier 5 Wolf Slayer (Packmaster Soul) solver.
- * Highlights the possessed Alpha Chief Wolf with entity outline glowing and a crosshair tracer
- * strictly during the Possess phase. Reads client entity state only; sends zero packets.
+ * Highlights the possessed Alpha Chief Wolf with entity outline glowing + crosshair tracer
+ * and optionally hides fake wolves + their nametags strictly during the Possess phase.
+ * Reads client entity state only; sends zero packets.
  */
 public class T5WolfSolverFeature implements Feature {
 
     private static final float TRACER_WIDTH = 2.5f;
     private static final double SCAN_RADIUS = 36.0;
     private static final double SCAN_RADIUS_SQ = SCAN_RADIUS * SCAN_RADIUS;
-    private static final double CHIEF_BOSS_RADIUS_SQ = 28.0 * 28.0;
+    private static final double PACK_RANGE_SQ = 24.0 * 24.0;
+    private static final int MAX_CHIEF_ID_GAP = 18;
+    private static final int MAX_PAIRED_CHIEF_ID_GAP = 22;
+    private static final int REGULAR_PACK_MAX_FIRST_GAP = 12;
     private static final long PASSENGER_CACHE_TTL_MS = 2500L;
     private static final long BOSS_MEMORY_TTL_MS = 30_000L;
+    private static final int FINISHED_WRONG_TTL_TICKS = 60;
+
+    private static final Pattern SPAWN_CHAT_PATTERN = Pattern.compile(
+            "slayer boss!\\s*the\\s+(?:\\u2620\\s*)?packmaster\\s+soul\\s+spawned!",
+            Pattern.CASE_INSENSITIVE
+    );
 
     private enum ChiefType {
-        EXPLOSIVE,
         WARRIOR,
         RANGER,
-        HOWLING
+        HOWLING,
+        EXPLOSIVE
     }
 
     private record TagEntry(Entity entity, String rawText, String lowerText, ChiefType chiefType) {
@@ -68,8 +82,281 @@ public class T5WolfSolverFeature implements Feature {
         boolean jumpAwayFlag;
     }
 
+    private static final class OpeningFlightTracker {
+        boolean armed;
+        Vec3 prevSoulPos;
+        int pendingTargetId = -1;
+        int consecutiveTicks = 0;
+        int uncertainGraceTicks = 0;
+        int lockedTargetId = -1;
+        int concealTick = -1;
+
+        void reset() {
+            armed = false;
+            prevSoulPos = null;
+            pendingTargetId = -1;
+            consecutiveTicks = 0;
+            uncertainGraceTicks = 0;
+            lockedTargetId = -1;
+            concealTick = -1;
+        }
+
+        void onBossConcealed(int tick) {
+            if (armed && lockedTargetId != -1) {
+                concealTick = tick;
+            }
+        }
+
+        int getActiveDiveTarget(Set<Integer> packIds) {
+            if (armed && lockedTargetId != -1 && packIds.contains(lockedTargetId)) {
+                return lockedTargetId;
+            }
+            return -1;
+        }
+
+        void observe(Wolf boss, List<Wolf> packChiefs) {
+            if (boss == null || !boss.isAlive()) {
+                return;
+            }
+            Vec3 soulPos = boss.trackingPosition();
+            double highestChiefY = Double.NEGATIVE_INFINITY;
+            for (Wolf c : packChiefs) {
+                if (c.getY() > highestChiefY) {
+                    highestChiefY = c.getY();
+                }
+            }
+            if (!boss.isInvisible() && highestChiefY != Double.NEGATIVE_INFINITY && soulPos.y - highestChiefY >= 1.25) {
+                armed = true;
+            }
+            if (armed && prevSoulPos != null && !boss.isInvisible()) {
+                Vec3 motion = soulPos.subtract(prevSoulPos);
+                if (motion.y <= -0.025) {
+                    int predictedId = predictDestination(soulPos, motion, packChiefs);
+                    if (predictedId != -1) {
+                        uncertainGraceTicks = 0;
+                        if (predictedId == pendingTargetId) {
+                            consecutiveTicks++;
+                            if (consecutiveTicks >= 2) {
+                                lockedTargetId = predictedId;
+                            }
+                        } else {
+                            pendingTargetId = predictedId;
+                            consecutiveTicks = 1;
+                        }
+                    } else if (uncertainGraceTicks < 3) {
+                        uncertainGraceTicks++;
+                    } else {
+                        pendingTargetId = -1;
+                        consecutiveTicks = 0;
+                    }
+                }
+            }
+            prevSoulPos = soulPos;
+        }
+
+        int handOffTarget(int nowTick, Vec3 soulPos, Map<Integer, Wolf> wolfById, Set<Integer> packIds) {
+            if (!armed || lockedTargetId == -1 || concealTick < 0 || nowTick - concealTick > 10) {
+                return -1;
+            }
+            if (!packIds.contains(lockedTargetId)) {
+                return -1;
+            }
+            Wolf target = wolfById.get(lockedTargetId);
+            if (target == null || !target.isAlive() || target.isInvisible()) {
+                return -1;
+            }
+            if (nearHost(soulPos, target, 1.0, 0.65)) {
+                return lockedTargetId;
+            }
+            return -1;
+        }
+
+        private static int predictDestination(Vec3 soulPos, Vec3 motion, List<Wolf> chiefs) {
+            if (chiefs.isEmpty()) {
+                return -1;
+            }
+            double horizSpeed = Math.hypot(motion.x, motion.z);
+            int bestId = -1;
+            double bestScore = Double.MAX_VALUE;
+            double secondScore = Double.MAX_VALUE;
+
+            if (horizSpeed <= -motion.y * 0.35) {
+                // Steep descent ray
+                for (Wolf chief : chiefs) {
+                    double dy = chief.getY() - soulPos.y;
+                    if (dy > 0.0 || dy < -5.0) {
+                        continue;
+                    }
+                    double t = dy / motion.y;
+                    double px = soulPos.x + motion.x * t;
+                    double pz = soulPos.z + motion.z * t;
+                    double dx = chief.getX() - px;
+                    double dz = chief.getZ() - pz;
+                    double errSq = dx * dx + dz * dz;
+                    if (errSq <= 0.4225) {
+                        if (errSq < bestScore) {
+                            secondScore = bestScore;
+                            bestScore = errSq;
+                            bestId = chief.getId();
+                        } else if (errSq < secondScore) {
+                            secondScore = errSq;
+                        }
+                    }
+                }
+            } else if (horizSpeed >= 0.1) {
+                // Slanted flight forward projection
+                double dirX = motion.x / horizSpeed;
+                double dirZ = motion.z / horizSpeed;
+                for (Wolf chief : chiefs) {
+                    double relX = chief.getX() - soulPos.x;
+                    double relZ = chief.getZ() - soulPos.z;
+                    double ahead = relX * dirX + relZ * dirZ;
+                    if (ahead < 0.0 || ahead > 16.0) {
+                        continue;
+                    }
+                    double perp = Math.abs(relX * dirZ - relZ * dirX);
+                    if (perp > 0.65) {
+                        continue;
+                    }
+                    double t = ahead / horizSpeed;
+                    double predY = soulPos.y + motion.y * t;
+                    double heightErr = Math.abs(chief.getY() - predY);
+                    if (heightErr > 0.65) {
+                        continue;
+                    }
+                    double score = perp * perp + heightErr * heightErr;
+                    if (score < bestScore) {
+                        secondScore = bestScore;
+                        bestScore = score;
+                        bestId = chief.getId();
+                    } else if (score < secondScore) {
+                        secondScore = score;
+                    }
+                }
+            }
+
+            if (bestId != -1 && (secondScore == Double.MAX_VALUE || secondScore - bestScore >= 0.08)) {
+                return bestId;
+            }
+            return -1;
+        }
+    }
+
+    private static final class RoundTracker {
+        int lockedTargetId = -1;
+        int driftTicks = 0;
+        int pendingContactId = -1;
+        int pendingStreak = 0;
+
+        void reset() {
+            lockedTargetId = -1;
+            driftTicks = 0;
+            pendingContactId = -1;
+            pendingStreak = 0;
+        }
+
+        int observe(Wolf boss, Vec3 soulPos, List<Wolf> packChiefs, Map<Integer, Wolf> wolfById, Set<Integer> packIds, int flightLockedTargetId) {
+            if (boss != null) {
+                Entity directMount = boss.getVehicle();
+                if (directMount instanceof Wolf vw && packIds.contains(vw.getId())) {
+                    lockedTargetId = vw.getId();
+                    driftTicks = 0;
+                    return lockedTargetId;
+                }
+                Entity rootMount = boss.getRootVehicle();
+                if (rootMount instanceof Wolf rw && packIds.contains(rw.getId())) {
+                    lockedTargetId = rw.getId();
+                    driftTicks = 0;
+                    return lockedTargetId;
+                }
+            }
+            if (lockedTargetId != -1 && packIds.contains(lockedTargetId)) {
+                Wolf currentHost = wolfById.get(lockedTargetId);
+                if (currentHost != null && currentHost.isAlive() && !currentHost.isInvisible()) {
+                    if (nearHost(soulPos, currentHost, 1.25, 0.65)) {
+                        driftTicks = 0;
+                        return lockedTargetId;
+                    }
+                    int otherContact = findContactChief(soulPos, packChiefs, 0.55);
+                    if ((otherContact == -1 || otherContact == lockedTargetId)
+                            && nearHost(soulPos, currentHost, 2.0, 1.0)
+                            && driftTicks < 2) {
+                        driftTicks++;
+                        return lockedTargetId;
+                    }
+                }
+                lockedTargetId = -1;
+                driftTicks = 0;
+            }
+
+            int contactId = findContactChief(soulPos, packChiefs, 0.55);
+            if (contactId != -1) {
+                if (flightLockedTargetId != -1 && contactId == flightLockedTargetId) {
+                    lockedTargetId = contactId;
+                    driftTicks = 0;
+                    pendingContactId = contactId;
+                    pendingStreak = 2;
+                    return lockedTargetId;
+                }
+                if (contactId == pendingContactId) {
+                    pendingStreak++;
+                    if (pendingStreak >= 2) {
+                        lockedTargetId = contactId;
+                        driftTicks = 0;
+                        return lockedTargetId;
+                    }
+                } else {
+                    pendingContactId = contactId;
+                    pendingStreak = 1;
+                }
+            } else {
+                pendingContactId = -1;
+                pendingStreak = 0;
+            }
+            return -1;
+        }
+
+        private static int findContactChief(Vec3 soulPos, List<Wolf> chiefs, double maxHoriz) {
+            double maxHorizSq = maxHoriz * maxHoriz;
+            int bestId = -1;
+            double bestHorizSq = Double.MAX_VALUE;
+            double secondHorizSq = Double.MAX_VALUE;
+            for (Wolf chief : chiefs) {
+                if (!chief.isAlive() || chief.isInvisible()) {
+                    continue;
+                }
+                if (Math.abs(chief.getY() - soulPos.y) > 0.65) {
+                    continue;
+                }
+                double dx = chief.getX() - soulPos.x;
+                double dz = chief.getZ() - soulPos.z;
+                double horizSq = dx * dx + dz * dz;
+                if (horizSq <= maxHorizSq) {
+                    if (horizSq < bestHorizSq) {
+                        secondHorizSq = bestHorizSq;
+                        bestHorizSq = horizSq;
+                        bestId = chief.getId();
+                    } else if (horizSq < secondHorizSq) {
+                        secondHorizSq = horizSq;
+                    }
+                }
+            }
+            if (bestId != -1 && (secondHorizSq == Double.MAX_VALUE || secondHorizSq - bestHorizSq >= 0.5)) {
+                return bestId;
+            }
+            return -1;
+        }
+    }
+
+    private static final IntOpenHashSet EMPTY_INT_SET = new IntOpenHashSet(0);
+
     private static volatile int highlightedEntityId = -1;
+    private static volatile int activeTrueFormEntityId = -1;
     private static volatile boolean solverActiveFlag = false;
+    private static volatile boolean highlightActiveFlag = false;
+    private static volatile boolean hideActiveFlag = false;
+    private static volatile boolean hasNearbyWolves = false;
+    private static volatile IntOpenHashSet hiddenEntityIds = EMPTY_INT_SET;
 
     private static final Map<Integer, PassengerCacheEntry> PASSENGER_CACHE = new HashMap<>();
     private static final Map<Integer, Long> OTHER_BOSS_ENTITY_IDS = new HashMap<>();
@@ -82,6 +369,28 @@ public class T5WolfSolverFeature implements Feature {
     private static long possessHintUntilMs = 0L;
     private static long vulnerableHintUntilMs = 0L;
 
+    // Chat spawn / cocoon tracking
+    private static final Set<Integer> LAST_OBSERVED_BOSS_IDS = new HashSet<>();
+    private static final Set<Integer> PREEXISTING_BOSS_IDS = new HashSet<>();
+    private static int spawnWindowOpensTick = -1;
+    private static int spawnWindowExpiresTick = -1;
+    private static Vec3 spawnOriginPos = null;
+    private static int cocoonedBossId = -1;
+    private static boolean cocoonCompletionPending = false;
+    private static int recentEndedBossId = -1;
+    private static int recentEndedAtTick = -1;
+
+    // Paired pack & finished cleanup hiding
+    private static final Set<Integer> ACTIVE_PACK_CHIEF_IDS = new HashSet<>();
+    private static final Set<Integer> KNOWN_PACK_CHIEF_IDS = new HashSet<>();
+    private static final Map<Integer, Integer> LAST_TAG_TO_WOLF = new HashMap<>();
+    private static final Map<Integer, Integer> NAMEPLATE_TO_WOLF_ID = new HashMap<>();
+    private static final Set<Integer> FINISHED_WRONG_IDS = new HashSet<>();
+    private static int finishedUntilTick = -1;
+    private static int concealedWithoutTargetTicks = 0;
+
+    private static final OpeningFlightTracker OPENING_FLIGHT = new OpeningFlightTracker();
+    private static final RoundTracker ROUND_TRACKER = new RoundTracker();
     private static final Map<Integer, ChiefMotionState> CHIEF_MOTION = new HashMap<>();
     private static int fallbackLockedChiefId = -1;
     private static ChiefType fallbackLockedChiefType = null;
@@ -110,10 +419,23 @@ public class T5WolfSolverFeature implements Feature {
     public void setEnabled(boolean enabled) {
         ModConfig.getInstance().t5WolfSolverEnabled = enabled;
         ModConfig.save();
-        if (!enabled) {
-            highlightedEntityId = -1;
-            solverActiveFlag = false;
+        onConfigChanged();
+    }
+
+    public static void onConfigChanged() {
+        ModConfig cfg = ModConfig.getInstance();
+        if (cfg == null || !cfg.t5WolfSolverEnabled || !WhitelistManager.isAuthorized()) {
+            resetAllState();
+            return;
         }
+        solverActiveFlag = true;
+        refreshFastRenderFlags(cfg);
+    }
+
+    private static void refreshFastRenderFlags(ModConfig cfg) {
+        boolean enabled = solverActiveFlag && cfg != null && cfg.t5WolfSolverEnabled;
+        highlightActiveFlag = enabled && cfg.t5WolfShowHighlight && highlightedEntityId != -1;
+        hideActiveFlag = enabled && cfg.t5WolfHideFakeWolves && !hiddenEntityIds.isEmpty();
     }
 
     @Override
@@ -122,13 +444,10 @@ public class T5WolfSolverFeature implements Feature {
     }
 
     public static boolean shouldHighlightEntity(Entity entity) {
-        if (!solverActiveFlag || highlightedEntityId == -1 || entity == null) {
+        if (!highlightActiveFlag || entity == null || entity.getId() != highlightedEntityId) {
             return false;
         }
-        if (!ModConfig.getInstance().t5WolfShowHighlight) {
-            return false;
-        }
-        return entity.getId() == highlightedEntityId && entity.isAlive() && !entity.isRemoved();
+        return entity.isAlive() && !entity.isRemoved();
     }
 
     public static int getHighlightRgb(Entity entity) {
@@ -138,11 +457,42 @@ public class T5WolfSolverFeature implements Feature {
         return ModConfig.getInstance().t5WolfHighlightColor & 0x00FFFFFF;
     }
 
+    public static boolean shouldHideEntity(Entity entity) {
+        if (!hideActiveFlag || entity == null) {
+            return false;
+        }
+        int id = entity.getId();
+        if ((highlightedEntityId != -1 && id == highlightedEntityId)
+                || (activeTrueFormEntityId != -1 && id == activeTrueFormEntityId)) {
+            return false;
+        }
+        IntOpenHashSet hidden = hiddenEntityIds;
+        if (hidden.isEmpty()) {
+            return false;
+        }
+        if (hidden.contains(id)) {
+            return true;
+        }
+        if (!entity.isPassenger()) {
+            return false;
+        }
+        Entity vehicle = entity.getVehicle();
+        if (vehicle != null && hidden.contains(vehicle.getId())) {
+            return true;
+        }
+        Entity root = entity.getRootVehicle();
+        return root != null && hidden.contains(root.getId());
+    }
+
     public static void onSetPassengersPacket(ClientboundSetPassengersPacket packet) {
         if (packet == null || !WhitelistManager.isAuthorized()) {
             return;
         }
-        if (!ModConfig.getInstance().t5WolfSolverEnabled) {
+        ModConfig cfg = ModConfig.getInstance();
+        if (!cfg.t5WolfSolverEnabled) {
+            return;
+        }
+        if (!hasNearbyWolves && trackedBossEntityId == -1 && ACTIVE_PACK_CHIEF_IDS.isEmpty()) {
             return;
         }
 
@@ -152,21 +502,233 @@ public class T5WolfSolverFeature implements Feature {
 
         if (passengerIds == null || passengerIds.length == 0) {
             PASSENGER_CACHE.remove(vehicleId);
-        } else {
-            PASSENGER_CACHE.put(vehicleId, new PassengerCacheEntry(passengerIds.clone(), now));
+            return;
+        }
+        PASSENGER_CACHE.put(vehicleId, new PassengerCacheEntry(passengerIds.clone(), now));
+
+        if (!ACTIVE_PACK_CHIEF_IDS.contains(vehicleId)) {
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.level == null || mc.player == null) {
+            return;
+        }
+        boolean forceNearest = ModConfig.getInstance().t5WolfForceNearestBoss;
+        for (int pid : passengerIds) {
+            if (pid == vehicleId) {
+                continue;
+            }
+            boolean match;
+            if (forceNearest) {
+                match = (trackedBossEntityId != -1 && pid == trackedBossEntityId)
+                        || (mc.level.getEntity(pid) instanceof Wolf && !ACTIVE_PACK_CHIEF_IDS.contains(pid));
+            } else {
+                match = (trackedBossEntityId != -1 && pid == trackedBossEntityId)
+                        || (!trackedBossConfirmedMine && !OTHER_BOSS_ENTITY_IDS.containsKey(pid)
+                        && mc.level.getEntity(pid) instanceof Wolf && !ACTIVE_PACK_CHIEF_IDS.contains(pid));
+            }
+            if (match) {
+                clearFallbackLock();
+                ROUND_TRACKER.reset();
+                OPENING_FLIGHT.reset();
+                highlightedEntityId = vehicleId;
+                activeTrueFormEntityId = vehicleId;
+                applyImmediateHiddenSnapshot(vehicleId, mc.player.tickCount, cfg);
+                return;
+            }
         }
     }
 
+    public static void onEntityDataUpdated(int entityId) {
+        int bossId = trackedBossEntityId;
+        int hlId = highlightedEntityId;
+        if ((bossId == -1 && hlId == -1) || (entityId != bossId && entityId != hlId)) {
+            return;
+        }
+        if (!WhitelistManager.isAuthorized()) {
+            return;
+        }
+        ModConfig cfg = ModConfig.getInstance();
+        if (!cfg.t5WolfSolverEnabled) {
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.level == null || mc.player == null) {
+            return;
+        }
+        Entity entity = mc.level.getEntity(entityId);
+        int tick = mc.player.tickCount;
+
+        if (bossId != -1 && entityId == bossId && entity instanceof Wolf boss) {
+            if (boss.isInvisible()) {
+                Entity v = boss.getVehicle();
+                Entity rv = boss.getRootVehicle();
+                int mountedId = (v instanceof Wolf vw && ACTIVE_PACK_CHIEF_IDS.contains(vw.getId()))
+                        ? vw.getId()
+                        : ((rv instanceof Wolf rw && ACTIVE_PACK_CHIEF_IDS.contains(rw.getId())) ? rw.getId() : -1);
+                if (mountedId != -1) {
+                    clearFallbackLock();
+                    ROUND_TRACKER.reset();
+                    OPENING_FLIGHT.reset();
+                    highlightedEntityId = mountedId;
+                    activeTrueFormEntityId = mountedId;
+                    applyImmediateHiddenSnapshot(mountedId, tick, cfg);
+                    return;
+                }
+                OPENING_FLIGHT.onBossConcealed(tick);
+                int diveTarget = OPENING_FLIGHT.getActiveDiveTarget(ACTIVE_PACK_CHIEF_IDS);
+                if (diveTarget != -1) {
+                    clearFallbackLock();
+                    highlightedEntityId = diveTarget;
+                    activeTrueFormEntityId = diveTarget;
+                    applyImmediateHiddenSnapshot(diveTarget, tick, cfg);
+                }
+            } else {
+                ROUND_TRACKER.reset();
+                OPENING_FLIGHT.reset();
+                clearFallbackLock();
+                activeTrueFormEntityId = boss.getId();
+                highlightedEntityId = cfg.t5WolfForceNearestBoss ? boss.getId() : -1;
+                applyImmediateHiddenSnapshot(boss.getId(), tick, cfg);
+            }
+            return;
+        }
+
+        if (hlId != -1 && entityId == hlId) {
+            if (entity == null || !entity.isAlive() || entity.isInvisible() || entity.isRemoved()) {
+                highlightedEntityId = -1;
+                ROUND_TRACKER.reset();
+                refreshFastRenderFlags(cfg);
+            }
+        }
+    }
+
+    private static void applyImmediateHiddenSnapshot(int trueFormId, int tick, ModConfig cfg) {
+        if (trueFormId == -1) {
+            refreshFastRenderFlags(cfg);
+            return;
+        }
+        boolean forceNearest = cfg.t5WolfForceNearestBoss;
+        IntOpenHashSet nextHidden = new IntOpenHashSet();
+        if (tick <= finishedUntilTick && !FINISHED_WRONG_IDS.isEmpty()) {
+            nextHidden.addAll(FINISHED_WRONG_IDS);
+        }
+        if (forceNearest) {
+            for (Integer cid : KNOWN_PACK_CHIEF_IDS) {
+                if (cid != trueFormId) {
+                    nextHidden.add(cid.intValue());
+                }
+            }
+            for (Integer cid : ACTIVE_PACK_CHIEF_IDS) {
+                if (cid != trueFormId) {
+                    nextHidden.add(cid.intValue());
+                }
+            }
+            if (trackedBossEntityId != -1 && trackedBossEntityId != trueFormId) {
+                nextHidden.add(trackedBossEntityId);
+            }
+            for (Map.Entry<Integer, Integer> e : NAMEPLATE_TO_WOLF_ID.entrySet()) {
+                int wolfId = e.getValue();
+                if (wolfId != trueFormId && nextHidden.contains(wolfId)) {
+                    nextHidden.add(e.getKey().intValue());
+                }
+            }
+        } else {
+            for (Integer cid : ACTIVE_PACK_CHIEF_IDS) {
+                if (cid != trueFormId) {
+                    nextHidden.add(cid.intValue());
+                }
+            }
+            for (Map.Entry<Integer, Integer> e : LAST_TAG_TO_WOLF.entrySet()) {
+                int wolfId = e.getValue();
+                if (wolfId != trueFormId && nextHidden.contains(wolfId)) {
+                    nextHidden.add(e.getKey().intValue());
+                }
+            }
+        }
+        nextHidden.remove(trueFormId);
+        hiddenEntityIds = nextHidden.isEmpty() ? EMPTY_INT_SET : nextHidden;
+        refreshFastRenderFlags(cfg);
+    }
+
     public static void onChatMessage(String rawMsg, boolean overlay) {
-        if (rawMsg == null || !WhitelistManager.isAuthorized() || !ModConfig.getInstance().t5WolfSolverEnabled) {
+        if (rawMsg == null || rawMsg.isEmpty() || !WhitelistManager.isAuthorized()) {
+            return;
+        }
+        ModConfig cfg = ModConfig.getInstance();
+        if (!cfg.t5WolfSolverEnabled || !mightBeRelevantChat(rawMsg, overlay)) {
             return;
         }
         String stripped = ChatFormatting.stripFormatting(rawMsg);
         if (stripped == null) {
             return;
         }
-        String lower = stripped.trim().toLowerCase(Locale.ROOT);
-        if (lower.isEmpty() || !containsSlayerKeyword(lower)) {
+        String trimmed = stripped.trim();
+        String lower = trimmed.toLowerCase(Locale.ROOT);
+        if (lower.isEmpty()) {
+            return;
+        }
+
+        if (!overlay) {
+            Minecraft mc = Minecraft.getInstance();
+            int nowTick = (mc != null && mc.player != null) ? mc.player.tickCount : 0;
+            Vec3 playerPos = (mc != null && mc.player != null)
+                    ? new Vec3(mc.player.getX(), mc.player.getY(), mc.player.getZ())
+                    : null;
+
+            if (SPAWN_CHAT_PATTERN.matcher(lower).find()) {
+                PREEXISTING_BOSS_IDS.clear();
+                PREEXISTING_BOSS_IDS.addAll(LAST_OBSERVED_BOSS_IDS);
+                clearActiveFightState();
+                FINISHED_WRONG_IDS.clear();
+                finishedUntilTick = -1;
+                hiddenEntityIds = EMPTY_INT_SET;
+                refreshFastRenderFlags(cfg);
+                cocoonCompletionPending = false;
+                cocoonedBossId = -1;
+                spawnWindowOpensTick = nowTick;
+                spawnWindowExpiresTick = nowTick + 160;
+                spawnOriginPos = playerPos;
+                return;
+            }
+
+            if (lower.contains("you cocooned your slayer boss")) {
+                int targetId = trackedBossEntityId != -1
+                        ? trackedBossEntityId
+                        : ((recentEndedBossId != -1 && nowTick - recentEndedAtTick <= 40) ? recentEndedBossId : -1);
+                clearActiveFightState();
+                FINISHED_WRONG_IDS.clear();
+                finishedUntilTick = -1;
+                hiddenEntityIds = EMPTY_INT_SET;
+                refreshFastRenderFlags(cfg);
+                cocoonedBossId = targetId;
+                cocoonCompletionPending = targetId != -1;
+                spawnWindowOpensTick = nowTick + 100;
+                spawnWindowExpiresTick = nowTick + 260;
+                spawnOriginPos = playerPos;
+                return;
+            }
+
+            if (lower.contains("slayer quest complete")) {
+                if (cocoonCompletionPending) {
+                    cocoonCompletionPending = false;
+                } else {
+                    retireFight(nowTick);
+                }
+                return;
+            }
+
+            if (lower.contains("slayer quest failed") || lower.contains("slayer quest cancelled")) {
+                cocoonCompletionPending = false;
+                cocoonedBossId = -1;
+                spawnWindowOpensTick = -1;
+                spawnWindowExpiresTick = -1;
+                retireFight(nowTick);
+                return;
+            }
+        }
+
+        if (!containsSlayerKeyword(lower)) {
             return;
         }
 
@@ -178,17 +740,43 @@ public class T5WolfSolverFeature implements Feature {
             vulnerableHintUntilMs = now + 4_000L;
             possessHintUntilMs = 0L;
             clearFallbackLock();
-        } else if (lower.contains("slayer quest complete")
-                || lower.contains("boss slain")
-                || lower.contains("slayer quest failed")) {
-            possessHintUntilMs = 0L;
-            vulnerableHintUntilMs = 0L;
-            clearFallbackLock();
-            trackedBossEntityId = -1;
-            trackedBossConfirmedMine = false;
-            lastKnownBossPos = null;
-            lastBossSeenMs = 0L;
+            ROUND_TRACKER.reset();
         }
+    }
+
+    private static boolean mightBeRelevantChat(String rawMsg, boolean overlay) {
+        if (overlay) {
+            return containsIgnoreCase(rawMsg, "possess")
+                    || containsIgnoreCase(rawMsg, "vulnerable")
+                    || containsIgnoreCase(rawMsg, "packmaster");
+        }
+        return containsIgnoreCase(rawMsg, "packmaster")
+                || containsIgnoreCase(rawMsg, "slayer")
+                || containsIgnoreCase(rawMsg, "cocoon")
+                || containsIgnoreCase(rawMsg, "possess")
+                || containsIgnoreCase(rawMsg, "vulnerable");
+    }
+
+    private static boolean containsIgnoreCase(String haystack, String needleLower) {
+        int needleLen = needleLower.length();
+        int maxStart = haystack.length() - needleLen;
+        for (int i = 0; i <= maxStart; i++) {
+            boolean ok = true;
+            for (int j = 0; j < needleLen; j++) {
+                char c = haystack.charAt(i + j);
+                if (c >= 'A' && c <= 'Z') {
+                    c = (char) (c + 32);
+                }
+                if (c != needleLower.charAt(j)) {
+                    ok = false;
+                    break;
+                }
+            }
+            if (ok) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean containsSlayerKeyword(String lower) {
@@ -213,7 +801,12 @@ public class T5WolfSolverFeature implements Feature {
 
         if (!WhitelistManager.isAuthorized()) {
             highlightedEntityId = -1;
+            activeTrueFormEntityId = -1;
+            hiddenEntityIds = EMPTY_INT_SET;
             solverActiveFlag = false;
+            highlightActiveFlag = false;
+            hideActiveFlag = false;
+            hasNearbyWolves = false;
             return;
         }
 
@@ -221,72 +814,132 @@ public class T5WolfSolverFeature implements Feature {
         solverActiveFlag = cfg.t5WolfSolverEnabled;
         if (!solverActiveFlag) {
             highlightedEntityId = -1;
+            activeTrueFormEntityId = -1;
+            hiddenEntityIds = EMPTY_INT_SET;
+            highlightActiveFlag = false;
+            hideActiveFlag = false;
+            hasNearbyWolves = false;
             return;
         }
 
         long now = System.currentTimeMillis();
-        prunePassengerCache(now);
-        pruneOtherBossIds(now);
+        int nowTick = mc.player.tickCount;
+        if (!PASSENGER_CACHE.isEmpty()) {
+            prunePassengerCache(now);
+        }
+        if (!OTHER_BOSS_ENTITY_IDS.isEmpty()) {
+            pruneOtherBossIds(now);
+        }
+        if (finishedUntilTick >= 0 && nowTick > finishedUntilTick) {
+            FINISHED_WRONG_IDS.clear();
+            finishedUntilTick = -1;
+        }
+        if (spawnWindowExpiresTick >= 0 && nowTick > spawnWindowExpiresTick) {
+            spawnWindowOpensTick = -1;
+            spawnWindowExpiresTick = -1;
+            PREEXISTING_BOSS_IDS.clear();
+            cocoonCompletionPending = false;
+        }
 
-        Vec3 playerPos = new Vec3(mc.player.getX(), mc.player.getY(), mc.player.getZ());
-        List<Wolf> wolves = new ArrayList<>();
-        Map<Integer, Wolf> wolfById = new HashMap<>();
+        double px = mc.player.getX();
+        double py = mc.player.getY();
+        double pz = mc.player.getZ();
+
+        // Pass 1: fast Wolf scan; skips all ArmorStand / TextDisplay text work when no wolves are nearby
+        List<Wolf> wolves = new ArrayList<>(8);
+        Map<Integer, Wolf> wolfById = new HashMap<>(16);
+        for (Entity entity : mc.level.entitiesForRendering()) {
+            if (!(entity instanceof Wolf wolf) || entity.isRemoved()) {
+                continue;
+            }
+            double dx = entity.getX() - px;
+            double dy = entity.getY() - py;
+            double dz = entity.getZ() - pz;
+            if (dx * dx + dy * dy + dz * dz > SCAN_RADIUS_SQ) {
+                continue;
+            }
+            if (wolf.isAlive() && wolf.getHealth() > 0.0f) {
+                wolves.add(wolf);
+                wolfById.put(wolf.getId(), wolf);
+            }
+        }
+        hasNearbyWolves = !wolves.isEmpty();
+
+        if (wolves.isEmpty() && trackedBossEntityId == -1 && highlightedEntityId == -1
+                && activeTrueFormEntityId == -1 && FINISHED_WRONG_IDS.isEmpty()) {
+            if (!LAST_OBSERVED_BOSS_IDS.isEmpty()) {
+                LAST_OBSERVED_BOSS_IDS.clear();
+            }
+            if (!LAST_TAG_TO_WOLF.isEmpty()) {
+                LAST_TAG_TO_WOLF.clear();
+            }
+            if (!ACTIVE_PACK_CHIEF_IDS.isEmpty()) {
+                ACTIVE_PACK_CHIEF_IDS.clear();
+            }
+            if (!hiddenEntityIds.isEmpty()) {
+                hiddenEntityIds = EMPTY_INT_SET;
+            }
+            refreshFastRenderFlags(cfg);
+            return;
+        }
+
+        Vec3 playerPos = new Vec3(px, py, pz);
         List<TagEntry> bossTags = new ArrayList<>();
         List<TagEntry> chiefTags = new ArrayList<>();
         List<TagEntry> ownerTags = new ArrayList<>();
         List<TagEntry> vulnerableTags = new ArrayList<>();
+        List<TagEntry> allTags = new ArrayList<>();
 
+        // Pass 2: only scan nametag / hologram entities when wolves or an active fight exist
         for (Entity entity : mc.level.entitiesForRendering()) {
-            if (entity == null || entity == mc.player || entity.isRemoved()) {
+            if (!(entity instanceof ArmorStand || entity instanceof Display.TextDisplay) || entity.isRemoved()) {
                 continue;
             }
-            if (entity.distanceToSqr(playerPos) > SCAN_RADIUS_SQ) {
+            double dx = entity.getX() - px;
+            double dy = entity.getY() - py;
+            double dz = entity.getZ() - pz;
+            if (dx * dx + dy * dy + dz * dz > SCAN_RADIUS_SQ) {
                 continue;
             }
-
-            if (entity instanceof Wolf wolf) {
-                if (wolf.isAlive() && wolf.getHealth() > 0.0f) {
-                    wolves.add(wolf);
-                    wolfById.put(wolf.getId(), wolf);
-                }
+            String rawText = extractDisplayText(entity);
+            if (rawText == null || rawText.isEmpty()) {
                 continue;
             }
+            String lowerText = rawText.toLowerCase(Locale.ROOT);
+            ChiefType ct = classifyChiefTag(lowerText);
+            TagEntry tag = new TagEntry(entity, rawText, lowerText, ct);
+            allTags.add(tag);
 
-            if (entity instanceof ArmorStand || entity instanceof Display.TextDisplay) {
-                String rawText = extractDisplayText(entity);
-                if (rawText == null || rawText.isEmpty()) {
-                    continue;
-                }
-                String lowerText = rawText.toLowerCase(Locale.ROOT);
-                ChiefType ct = classifyChiefTag(lowerText);
-                TagEntry tag = new TagEntry(entity, rawText, lowerText, ct);
-
-                if (lowerText.contains("packmaster soul")) {
-                    bossTags.add(tag);
-                }
-                if (ct != null) {
-                    chiefTags.add(tag);
-                }
-                if (isOwnerTagText(lowerText)) {
-                    ownerTags.add(tag);
-                }
-                if (lowerText.contains("possess spirit")) {
-                    possessHintUntilMs = now + 25_000L;
-                    vulnerableHintUntilMs = 0L;
-                }
-                if (lowerText.contains("vulnerable")) {
-                    vulnerableHintUntilMs = now + 4_000L;
-                    vulnerableTags.add(tag);
-                }
+            if (isBossTagText(lowerText)) {
+                bossTags.add(tag);
+            }
+            if (ct != null) {
+                chiefTags.add(tag);
+            }
+            if (isOwnerTagText(lowerText)) {
+                ownerTags.add(tag);
+            }
+            if (lowerText.contains("possess spirit")) {
+                possessHintUntilMs = now + 25_000L;
+                vulnerableHintUntilMs = 0L;
+            }
+            if (lowerText.contains("vulnerable")) {
+                vulnerableHintUntilMs = now + 4_000L;
+                vulnerableTags.add(tag);
             }
         }
 
         // Map Chief tags to Chief Wolves first so we never confuse a Chief Wolf for a Boss Wolf
         Set<Integer> allChiefWolfIds = new HashSet<>();
+        Map<Integer, ChiefType> allChiefTypesById = new HashMap<>();
+        List<Wolf> allChiefWolves = new ArrayList<>();
         for (TagEntry tag : chiefTags) {
             Wolf cw = resolveWolfForTag(tag.entity, wolves, null, true);
             if (cw != null) {
-                allChiefWolfIds.add(cw.getId());
+                allChiefTypesById.putIfAbsent(cw.getId(), tag.chiefType);
+                if (allChiefWolfIds.add(cw.getId())) {
+                    allChiefWolves.add(cw);
+                }
             }
         }
 
@@ -297,9 +950,39 @@ public class T5WolfSolverFeature implements Feature {
                 allBossWolfIds.add(bw.getId());
             }
         }
+        LAST_OBSERVED_BOSS_IDS.clear();
+        LAST_OBSERVED_BOSS_IDS.addAll(allBossWolfIds);
+
+        // Map non-boss/non-owner nametags to wolves for clean nameplate hiding, and maintain persistent NAMEPLATE_TO_WOLF_ID
+        Iterator<Map.Entry<Integer, Integer>> npIt = NAMEPLATE_TO_WOLF_ID.entrySet().iterator();
+        while (npIt.hasNext()) {
+            Map.Entry<Integer, Integer> e = npIt.next();
+            if (mc.level.getEntity(e.getKey()) == null || mc.level.getEntity(e.getValue()) == null) {
+                npIt.remove();
+            }
+        }
+        Map<Integer, Integer> tagToWolfThisTick = new HashMap<>();
+        for (TagEntry tag : allTags) {
+            if (isBossTagText(tag.lowerText) || isOwnerTagText(tag.lowerText)) {
+                Wolf bw = isOwnerTagText(tag.lowerText)
+                        ? resolveWolfForOwnerTag(tag, bossTags, wolves, allChiefWolfIds)
+                        : resolveWolfForTag(tag.entity, wolves, allChiefWolfIds, false);
+                if (bw != null) {
+                    NAMEPLATE_TO_WOLF_ID.put(tag.entity.getId(), bw.getId());
+                }
+                continue;
+            }
+            Wolf ownerWolf = resolveWolfForNameplate(tag.entity, wolves);
+            if (ownerWolf != null) {
+                tagToWolfThisTick.put(tag.entity.getId(), ownerWolf.getId());
+                NAMEPLATE_TO_WOLF_ID.put(tag.entity.getId(), ownerWolf.getId());
+            }
+        }
+        LAST_TAG_TO_WOLF.clear();
+        LAST_TAG_TO_WOLF.putAll(tagToWolfThisTick);
 
         // 1. Parse Spawned by: / 's slayer boss tags to separate own boss vs other players' bosses
-        Set<String> candidateNames = buildCandidatePlayerNames(mc);
+        Set<String> candidateNames = ownerTags.isEmpty() ? Collections.emptySet() : buildCandidatePlayerNames(mc);
         Wolf ownBossWolf = null;
         List<TagEntry> ownOwnerTags = new ArrayList<>();
         List<Vec3> otherOwnerTagPositions = new ArrayList<>();
@@ -312,7 +995,7 @@ public class T5WolfSolverFeature implements Feature {
             Wolf resolvedBoss = resolveWolfForOwnerTag(ownerTag, bossTags, wolves, allChiefWolfIds);
             if (isMyOwnerName(ownerName, candidateNames)) {
                 ownOwnerTags.add(ownerTag);
-                if (resolvedBoss != null) {
+                if (resolvedBoss != null && resolvedBoss.getId() != cocoonedBossId) {
                     ownBossWolf = resolvedBoss;
                     OTHER_BOSS_ENTITY_IDS.remove(resolvedBoss.getId());
                 }
@@ -333,60 +1016,220 @@ public class T5WolfSolverFeature implements Feature {
         // 2. Select target boss according to Normal vs Force Nearest mode
         boolean forceNearest = cfg.t5WolfForceNearestBoss;
         OwnerBossSelection bossSelection = selectTargetBoss(
-                mc, forceNearest, ownBossWolf, ownOwnerTags, otherOwnerTagPositions,
+                mc, nowTick, forceNearest, ownBossWolf, ownOwnerTags, otherOwnerTagPositions,
                 bossTags, wolves, wolfById, allChiefWolfIds, now);
         Wolf trackedBoss = bossSelection.bossWolf;
 
         if (trackedBoss != null) {
+            if (trackedBossEntityId != -1 && trackedBoss.getId() != trackedBossEntityId) {
+                KNOWN_PACK_CHIEF_IDS.clear();
+                concealedWithoutTargetTicks = 0;
+            }
             trackedBossEntityId = trackedBoss.getId();
             trackedBossConfirmedMine = bossSelection.confirmedMine;
             lastKnownBossPos = new Vec3(trackedBoss.getX(), trackedBoss.getY(), trackedBoss.getZ());
             lastBossSeenMs = now;
+            if (spawnWindowExpiresTick >= 0) {
+                spawnWindowOpensTick = -1;
+                spawnWindowExpiresTick = -1;
+                PREEXISTING_BOSS_IDS.clear();
+            }
         } else if (bossSelection.bossTagPos != null) {
             trackedBossConfirmedMine = bossSelection.confirmedMine;
             lastKnownBossPos = bossSelection.bossTagPos;
             lastBossSeenMs = now;
         } else if (lastBossSeenMs > 0L && now - lastBossSeenMs > BOSS_MEMORY_TTL_MS) {
+            if (trackedBossEntityId != -1) {
+                recentEndedBossId = trackedBossEntityId;
+                recentEndedAtTick = nowTick;
+            }
             trackedBossEntityId = -1;
             trackedBossConfirmedMine = false;
             lastKnownBossPos = null;
             lastBossSeenMs = 0L;
         }
 
-        // 3. Collect candidate Chiefs around anchor
+        // 3. Pair the 4-Chief Pack via entity ID window (with spatial fallback)
+        int nextObservedBossId = Integer.MAX_VALUE;
+        if (trackedBossEntityId != -1) {
+            for (Integer bid : allBossWolfIds) {
+                if (bid > trackedBossEntityId && bid < nextObservedBossId) {
+                    nextObservedBossId = bid;
+                }
+            }
+        }
+
         Map<Integer, ChiefType> chiefTypeByWolfId = new LinkedHashMap<>();
-        List<Wolf> candidateChiefs = collectCandidateChiefs(
-                wolves, chiefTags, trackedBoss, chiefTypeByWolfId, playerPos, forceNearest, now);
+        List<Wolf> candidateChiefs = pairActivePack(
+                allChiefWolves, allChiefTypesById, chiefTags, wolves, trackedBoss,
+                nextObservedBossId, chiefTypeByWolfId, playerPos, forceNearest, now);
+
+        ACTIVE_PACK_CHIEF_IDS.clear();
+        for (Wolf c : candidateChiefs) {
+            ACTIVE_PACK_CHIEF_IDS.add(c.getId());
+            KNOWN_PACK_CHIEF_IDS.add(c.getId());
+        }
+        Set<Integer> packIdSet = new HashSet<>(ACTIVE_PACK_CHIEF_IDS);
 
         updateChiefMotion(candidateChiefs, playerPos);
 
-        // 4. Solve ONLY during Possess phase
+        // Update OpeningFlight trajectory tracker while boss is alive
+        if (trackedBoss != null && trackedBoss.isAlive()) {
+            OPENING_FLIGHT.observe(trackedBoss, candidateChiefs);
+        }
+
+        // 4. Solve (Force Nearest follows ws-solver trueForm across all phases; Normal solves strictly in Possess phase)
         SolveResult result = SolveResult.NONE;
-        if (!candidateChiefs.isEmpty()) {
+        if (forceNearest) {
+            result = solveForceNearest(
+                    nowTick, playerPos, trackedBoss, candidateChiefs, packIdSet,
+                    chiefTypeByWolfId, bossTags, allBossWolfIds, wolves, wolfById, now);
+        } else if (!candidateChiefs.isEmpty()) {
             boolean bossClearlyVulnerable = isBossClearlyVulnerable(trackedBoss, candidateChiefs, wolfById, vulnerableTags, now);
             if (!bossClearlyVulnerable) {
-                if (forceNearest) {
-                    result = solveForceNearest(
-                            playerPos, candidateChiefs, chiefTypeByWolfId, bossTags, allBossWolfIds, wolves, wolfById, now);
-                } else {
-                    result = solveNormalOwned(
-                            playerPos, trackedBoss, candidateChiefs, chiefTypeByWolfId,
-                            bossTags, ownOwnerTags, otherOwnerTagPositions, wolves, wolfById, now);
-                }
+                result = solveNormalOwned(
+                        nowTick, playerPos, trackedBoss, candidateChiefs, packIdSet, chiefTypeByWolfId,
+                        bossTags, ownOwnerTags, otherOwnerTagPositions, wolves, wolfById, now);
             } else {
                 clearFallbackLock();
+                ROUND_TRACKER.reset();
             }
         } else {
             clearFallbackLock();
+            ROUND_TRACKER.reset();
         }
 
-        // Safety invariant: NEVER highlight any Packmaster Soul boss entity itself
-        if (result.targetEntityId != -1
+        // Safety invariant in Normal Mode: NEVER highlight any Packmaster Soul boss entity itself
+        if (!forceNearest && result.targetEntityId != -1
                 && (result.targetEntityId == trackedBossEntityId || allBossWolfIds.contains(result.targetEntityId))) {
             result = SolveResult.NONE;
         }
 
         highlightedEntityId = result.targetEntityId;
+
+        // 5. Compute hidden fake wolves + their nametags across all 3 phases
+        updateHiddenEntities(nowTick, result.targetEntityId, trackedBoss, allChiefWolves, allChiefTypesById, tagToWolfThisTick, forceNearest);
+        refreshFastRenderFlags(cfg);
+    }
+
+    private static void updateHiddenEntities(
+            int nowTick,
+            int targetId,
+            Wolf trackedBoss,
+            List<Wolf> allChiefWolves,
+            Map<Integer, ChiefType> allChiefTypesById,
+            Map<Integer, Integer> tagToWolf,
+            boolean forceNearest) {
+
+        int trueFormId;
+        if (targetId != -1) {
+            trueFormId = targetId;
+        } else if (trackedBoss != null && trackedBoss.isAlive()
+                && !trackedBoss.isInvisible() && trackedBoss.getVehicle() == null) {
+            trueFormId = trackedBoss.getId();
+        } else {
+            trueFormId = -1;
+        }
+        activeTrueFormEntityId = trueFormId;
+
+        IntOpenHashSet toHide = new IntOpenHashSet();
+        if (nowTick <= finishedUntilTick && !FINISHED_WRONG_IDS.isEmpty()) {
+            toHide.addAll(FINISHED_WRONG_IDS);
+        }
+
+        if (forceNearest) {
+            if (trueFormId == -1 && trackedBoss != null && trackedBoss.isInvisible()) {
+                concealedWithoutTargetTicks++;
+            } else {
+                concealedWithoutTargetTicks = 0;
+            }
+
+            if (targetId != -1 && targetId != trackedBossEntityId && !KNOWN_PACK_CHIEF_IDS.contains(targetId)) {
+                KNOWN_PACK_CHIEF_IDS.addAll(selectPackAroundTarget(targetId, allChiefWolves, allChiefTypesById));
+            }
+
+            boolean hidePack = trueFormId != -1
+                    || (trackedBoss != null && trackedBoss.isInvisible() && concealedWithoutTargetTicks <= 25);
+            if (hidePack) {
+                for (Integer cid : KNOWN_PACK_CHIEF_IDS) {
+                    if (cid != trueFormId) {
+                        toHide.add(cid.intValue());
+                    }
+                }
+                for (Integer cid : ACTIVE_PACK_CHIEF_IDS) {
+                    if (cid != trueFormId) {
+                        toHide.add(cid.intValue());
+                    }
+                }
+                if (trackedBossEntityId != -1 && trackedBossEntityId != trueFormId) {
+                    toHide.add(trackedBossEntityId);
+                }
+                for (Map.Entry<Integer, Integer> e : NAMEPLATE_TO_WOLF_ID.entrySet()) {
+                    int wolfId = e.getValue();
+                    if (wolfId != trueFormId && toHide.contains(wolfId)) {
+                        toHide.add(e.getKey().intValue());
+                    }
+                }
+                if (trueFormId != -1) {
+                    toHide.remove(trueFormId);
+                }
+            }
+            hiddenEntityIds = toHide.isEmpty() ? EMPTY_INT_SET : toHide;
+            return;
+        }
+
+        concealedWithoutTargetTicks = 0;
+        if (trueFormId != -1) {
+            for (Integer cid : ACTIVE_PACK_CHIEF_IDS) {
+                if (cid != trueFormId) {
+                    toHide.add(cid.intValue());
+                }
+            }
+            for (Map.Entry<Integer, Integer> e : tagToWolf.entrySet()) {
+                int wolfId = e.getValue();
+                if (wolfId != trueFormId && toHide.contains(wolfId)) {
+                    toHide.add(e.getKey().intValue());
+                }
+            }
+            toHide.remove(trueFormId);
+        }
+
+        hiddenEntityIds = toHide.isEmpty() ? EMPTY_INT_SET : toHide;
+    }
+
+    private static Set<Integer> selectPackAroundTarget(
+            int targetId,
+            List<Wolf> allChiefWolves,
+            Map<Integer, ChiefType> allChiefTypesById) {
+
+        Wolf targetWolf = null;
+        for (Wolf w : allChiefWolves) {
+            if (w.getId() == targetId) {
+                targetWolf = w;
+                break;
+            }
+        }
+        if (targetWolf == null) {
+            return Collections.emptySet();
+        }
+        Set<Integer> result = new HashSet<>();
+        EnumMap<ChiefType, Wolf> byRole = new EnumMap<>(ChiefType.class);
+        List<Wolf> sorted = new ArrayList<>(allChiefWolves);
+        final Wolf anchorWolf = targetWolf;
+        sorted.sort(Comparator.comparingDouble(w -> w.distanceToSqr(anchorWolf)));
+        for (Wolf w : sorted) {
+            if (Math.abs(w.getId() - targetId) <= 14 || w.distanceToSqr(anchorWolf) <= PACK_RANGE_SQ) {
+                ChiefType ct = allChiefTypesById.get(w.getId());
+                if (ct != null && !byRole.containsKey(ct)) {
+                    byRole.put(ct, w);
+                    result.add(w.getId());
+                    if (byRole.size() == 4) {
+                        break;
+                    }
+                }
+            }
+        }
+        return result;
     }
 
     private record OwnerBossSelection(Wolf bossWolf, Vec3 bossTagPos, boolean confirmedMine) {
@@ -394,6 +1237,7 @@ public class T5WolfSolverFeature implements Feature {
 
     private static OwnerBossSelection selectTargetBoss(
             Minecraft mc,
+            int nowTick,
             boolean forceNearest,
             Wolf ownBossWolf,
             List<TagEntry> ownOwnerTags,
@@ -414,6 +1258,28 @@ public class T5WolfSolverFeature implements Feature {
                     bestDistSq = dSq;
                     nearestWolf = resolveWolfForTag(bossTag.entity, wolves, chiefWolfIds, false);
                     nearestTagPos = new Vec3(bossTag.entity.getX(), bossTag.entity.getY(), bossTag.entity.getZ());
+                }
+            }
+            if (nearestTagPos != null && nearestWolf == null) {
+                if (trackedBossEntityId != -1) {
+                    Wolf existing = wolfById.get(trackedBossEntityId);
+                    if (existing != null && !chiefWolfIds.contains(existing.getId())
+                            && existing.distanceToSqr(nearestTagPos) <= 28.0 * 28.0) {
+                        nearestWolf = existing;
+                    }
+                }
+                if (nearestWolf == null) {
+                    double bestInvSq = 16.0;
+                    for (Wolf w : wolves) {
+                        if (chiefWolfIds.contains(w.getId()) || !w.isInvisible()) {
+                            continue;
+                        }
+                        double dSq = w.distanceToSqr(nearestTagPos);
+                        if (dSq < bestInvSq) {
+                            bestInvSq = dSq;
+                            nearestWolf = w;
+                        }
+                    }
                 }
             }
             if (nearestWolf != null || nearestTagPos != null) {
@@ -438,6 +1304,19 @@ public class T5WolfSolverFeature implements Feature {
             TagEntry ownTag = ownOwnerTags.get(0);
             Wolf trackedExisting = (trackedBossEntityId != -1 && !OTHER_BOSS_ENTITY_IDS.containsKey(trackedBossEntityId))
                     ? wolfById.get(trackedBossEntityId) : null;
+            if (trackedExisting == null) {
+                double bestInvSq = 16.0;
+                for (Wolf w : wolves) {
+                    if (chiefWolfIds.contains(w.getId()) || !w.isInvisible() || OTHER_BOSS_ENTITY_IDS.containsKey(w.getId())) {
+                        continue;
+                    }
+                    double dSq = w.distanceToSqr(ownTag.entity);
+                    if (dSq < bestInvSq) {
+                        bestInvSq = dSq;
+                        trackedExisting = w;
+                    }
+                }
+            }
             return new OwnerBossSelection(trackedExisting,
                     new Vec3(ownTag.entity.getX(), ownTag.entity.getY(), ownTag.entity.getZ()), true);
         }
@@ -454,7 +1333,37 @@ public class T5WolfSolverFeature implements Feature {
             }
         }
 
-        // 3. Fallback: pick nearest Packmaster Soul that does NOT belong to another player
+        // 3. Fresh spawn window match (even if client nick prevented Spawned-by text match)
+        if (spawnWindowOpensTick >= 0 && nowTick >= spawnWindowOpensTick && nowTick <= spawnWindowExpiresTick) {
+            Wolf freshBest = null;
+            Vec3 freshTagPos = null;
+            double bestFreshScore = Double.MAX_VALUE;
+            for (TagEntry bossTag : bossTags) {
+                if (isNearAnyPos(bossTag.entity, otherOwnerTagPositions, 4.0)) {
+                    continue;
+                }
+                Wolf bw = resolveWolfForTag(bossTag.entity, wolves, chiefWolfIds, false);
+                if (bw == null || bw.getId() == cocoonedBossId
+                        || PREEXISTING_BOSS_IDS.contains(bw.getId())
+                        || OTHER_BOSS_ENTITY_IDS.containsKey(bw.getId())) {
+                    continue;
+                }
+                double maxOriginSq = (cocoonedBossId != -1 ? 8.0 * 8.0 : 14.0 * 14.0);
+                double originDistSq = spawnOriginPos != null ? bw.distanceToSqr(spawnOriginPos) : bw.distanceToSqr(mc.player);
+                if (originDistSq <= maxOriginSq || bw.distanceToSqr(mc.player) <= 16.0 * 16.0) {
+                    if (originDistSq < bestFreshScore) {
+                        bestFreshScore = originDistSq;
+                        freshBest = bw;
+                        freshTagPos = new Vec3(bossTag.entity.getX(), bossTag.entity.getY(), bossTag.entity.getZ());
+                    }
+                }
+            }
+            if (freshBest != null) {
+                return new OwnerBossSelection(freshBest, freshTagPos, false);
+            }
+        }
+
+        // 4. Fallback: pick nearest Packmaster Soul that does NOT belong to another player
         TagEntry bestUnclaimedTag = null;
         Wolf bestUnclaimedWolf = null;
         double bestDistSq = Double.MAX_VALUE;
@@ -463,7 +1372,7 @@ public class T5WolfSolverFeature implements Feature {
                 continue;
             }
             Wolf bw = resolveWolfForTag(bossTag.entity, wolves, chiefWolfIds, false);
-            if (bw != null && OTHER_BOSS_ENTITY_IDS.containsKey(bw.getId())) {
+            if (bw != null && (OTHER_BOSS_ENTITY_IDS.containsKey(bw.getId()) || bw.getId() == cocoonedBossId)) {
                 continue;
             }
             double dSq = bossTag.entity.distanceToSqr(mc.player);
@@ -485,22 +1394,55 @@ public class T5WolfSolverFeature implements Feature {
         return new OwnerBossSelection(null, null, false);
     }
 
-    private static List<Wolf> collectCandidateChiefs(
-            List<Wolf> wolves,
+    private static List<Wolf> pairActivePack(
+            List<Wolf> allChiefWolves,
+            Map<Integer, ChiefType> allChiefTypesById,
             List<TagEntry> chiefTags,
+            List<Wolf> wolves,
             Wolf trackedBoss,
+            int nextObservedBossId,
             Map<Integer, ChiefType> chiefTypeByWolfId,
             Vec3 playerPos,
             boolean forceNearest,
             long now) {
 
-        Vec3 anchor = (!forceNearest && lastKnownBossPos != null && now - lastBossSeenMs <= BOSS_MEMORY_TTL_MS)
+        Vec3 anchor = (lastKnownBossPos != null && now - lastBossSeenMs <= BOSS_MEMORY_TTL_MS)
                 ? lastKnownBossPos
                 : playerPos;
 
+        if (trackedBossEntityId != -1) {
+            int maxIdGap = trackedBossConfirmedMine ? MAX_PAIRED_CHIEF_ID_GAP : MAX_CHIEF_ID_GAP;
+            int maxIdExclusive = Math.min(trackedBossEntityId + maxIdGap + 1, nextObservedBossId);
+            List<Wolf> windowCandidates = new ArrayList<>();
+            for (Wolf cw : allChiefWolves) {
+                int id = cw.getId();
+                if (id <= trackedBossEntityId || id >= maxIdExclusive) {
+                    continue;
+                }
+                if (cw.distanceToSqr(anchor) > PACK_RANGE_SQ) {
+                    continue;
+                }
+                windowCandidates.add(cw);
+            }
+            windowCandidates.sort(Comparator.comparingInt(Entity::getId));
+
+            if (windowCandidates.size() >= 2) {
+                List<Wolf> paired = extractBestPackFromWindow(windowCandidates, allChiefTypesById, trackedBossEntityId);
+                if (paired.size() >= 2) {
+                    for (Wolf c : paired) {
+                        ChiefType ct = allChiefTypesById.get(c.getId());
+                        if (ct != null) {
+                            chiefTypeByWolfId.put(c.getId(), ct);
+                        }
+                    }
+                    return paired;
+                }
+            }
+        }
+
+        // Spatial fallback
         List<Wolf> result = new ArrayList<>();
         Set<Integer> addedIds = new HashSet<>();
-
         for (TagEntry tag : chiefTags) {
             Wolf chief = resolveWolfForTag(tag.entity, wolves, null, true);
             if (chief == null) {
@@ -509,7 +1451,7 @@ public class T5WolfSolverFeature implements Feature {
             if (trackedBoss != null && chief.getId() == trackedBoss.getId()) {
                 continue;
             }
-            if (!forceNearest && chief.distanceToSqr(anchor) > CHIEF_BOSS_RADIUS_SQ) {
+            if (chief.distanceToSqr(anchor) > PACK_RANGE_SQ) {
                 continue;
             }
             chiefTypeByWolfId.putIfAbsent(chief.getId(), tag.chiefType);
@@ -517,7 +1459,76 @@ public class T5WolfSolverFeature implements Feature {
                 result.add(chief);
             }
         }
+        if (result.isEmpty() && forceNearest) {
+            for (TagEntry tag : chiefTags) {
+                Wolf chief = resolveWolfForTag(tag.entity, wolves, null, true);
+                if (chief == null || (trackedBoss != null && chief.getId() == trackedBoss.getId())) {
+                    continue;
+                }
+                chiefTypeByWolfId.putIfAbsent(chief.getId(), tag.chiefType);
+                if (addedIds.add(chief.getId())) {
+                    result.add(chief);
+                }
+            }
+        }
         return result;
+    }
+
+    private static List<Wolf> extractBestPackFromWindow(
+            List<Wolf> windowCandidates,
+            Map<Integer, ChiefType> allChiefTypesById,
+            int bossId) {
+
+        if (windowCandidates.size() <= 4 && windowCandidates.get(0).getId() - bossId <= REGULAR_PACK_MAX_FIRST_GAP) {
+            EnumMap<ChiefType, Wolf> byRole = new EnumMap<>(ChiefType.class);
+            for (Wolf w : windowCandidates) {
+                ChiefType ct = allChiefTypesById.get(w.getId());
+                if (ct != null && !byRole.containsKey(ct)) {
+                    byRole.put(ct, w);
+                }
+            }
+            if (byRole.size() == windowCandidates.size()) {
+                return new ArrayList<>(byRole.values());
+            }
+        }
+
+        // Contiguous pack pattern: firstId + role.ordinal() * 2 (or tightest 4 distinct roles)
+        Map<Integer, Wolf> byId = new HashMap<>();
+        for (Wolf w : windowCandidates) {
+            byId.put(w.getId(), w);
+        }
+        for (Wolf base : windowCandidates) {
+            ChiefType baseType = allChiefTypesById.get(base.getId());
+            if (baseType != ChiefType.WARRIOR) {
+                continue;
+            }
+            int baseId = base.getId();
+            List<Wolf> exactStride = new ArrayList<>(4);
+            boolean allMatched = true;
+            for (ChiefType role : ChiefType.values()) {
+                Wolf candidate = byId.get(baseId + role.ordinal() * 2);
+                if (candidate == null || allChiefTypesById.get(candidate.getId()) != role) {
+                    allMatched = false;
+                    break;
+                }
+                exactStride.add(candidate);
+            }
+            if (allMatched) {
+                return exactStride;
+            }
+        }
+
+        EnumMap<ChiefType, Wolf> firstRoles = new EnumMap<>(ChiefType.class);
+        for (Wolf w : windowCandidates) {
+            ChiefType ct = allChiefTypesById.get(w.getId());
+            if (ct != null && !firstRoles.containsKey(ct)) {
+                firstRoles.put(ct, w);
+                if (firstRoles.size() == 4) {
+                    break;
+                }
+            }
+        }
+        return new ArrayList<>(firstRoles.values());
     }
 
     private static boolean isBossClearlyVulnerable(
@@ -546,9 +1557,11 @@ public class T5WolfSolverFeature implements Feature {
     }
 
     private static SolveResult solveNormalOwned(
+            int nowTick,
             Vec3 playerPos,
             Wolf trackedBoss,
             List<Wolf> candidateChiefs,
+            Set<Integer> chiefIdSet,
             Map<Integer, ChiefType> chiefTypeByWolfId,
             List<TagEntry> bossTags,
             List<TagEntry> ownOwnerTags,
@@ -559,13 +1572,7 @@ public class T5WolfSolverFeature implements Feature {
 
         boolean hasOtherBosses = !OTHER_BOSS_ENTITY_IDS.isEmpty() || !otherOwnerTagPositions.isEmpty();
         if (trackedBossEntityId == -1 && hasOtherBosses && ownOwnerTags.isEmpty()) {
-            // Only other players' bosses exist nearby
             return SolveResult.NONE;
-        }
-
-        Set<Integer> chiefIdSet = new HashSet<>();
-        for (Wolf c : candidateChiefs) {
-            chiefIdSet.add(c.getId());
         }
 
         // Tier 1A: Reverse check via tracked boss entity's vehicle / root vehicle
@@ -573,11 +1580,13 @@ public class T5WolfSolverFeature implements Feature {
             Entity directVehicle = trackedBoss.getVehicle();
             if (directVehicle instanceof Wolf vw && vw.getId() != trackedBoss.getId() && chiefIdSet.contains(vw.getId())) {
                 clearFallbackLock();
+                ROUND_TRACKER.reset();
                 return new SolveResult(vw.getId(), chiefTypeByWolfId.get(vw.getId()));
             }
             Entity rootVehicle = trackedBoss.getRootVehicle();
             if (rootVehicle instanceof Wolf rw && rw.getId() != trackedBoss.getId() && chiefIdSet.contains(rw.getId())) {
                 clearFallbackLock();
+                ROUND_TRACKER.reset();
                 return new SolveResult(rw.getId(), chiefTypeByWolfId.get(rw.getId()));
             }
         }
@@ -610,6 +1619,7 @@ public class T5WolfSolverFeature implements Feature {
         }
         if (bestChief != null) {
             clearFallbackLock();
+            ROUND_TRACKER.reset();
             return new SolveResult(bestChief.getId(), chiefTypeByWolfId.get(bestChief.getId()));
         }
 
@@ -644,6 +1654,7 @@ public class T5WolfSolverFeature implements Feature {
                     Wolf mounted = findMountedWolfOnChief(rw, wolfById, now);
                     if (mounted == null || !OTHER_BOSS_ENTITY_IDS.containsKey(mounted.getId())) {
                         clearFallbackLock();
+                        ROUND_TRACKER.reset();
                         return new SolveResult(rw.getId(), chiefTypeByWolfId.get(rw.getId()));
                     }
                 }
@@ -674,12 +1685,13 @@ public class T5WolfSolverFeature implements Feature {
                 }
                 if (best != null && (secondDistSq == Double.MAX_VALUE || secondDistSq - bDistSq >= 0.16)) {
                     clearFallbackLock();
+                    ROUND_TRACKER.reset();
                     return new SolveResult(best.getId(), chiefTypeByWolfId.get(best.getId()));
                 }
             }
         }
 
-        // Tier 2: Co-located invisible Wolf (strictly matching trackedBoss when confirmed, never matching otherBossIds)
+        // Tier 2: Co-located invisible Wolf overlap (strictly matching trackedBoss when confirmed)
         for (Wolf wolf : allWolves) {
             if (chiefIdSet.contains(wolf.getId()) || OTHER_BOSS_ENTITY_IDS.containsKey(wolf.getId())) {
                 continue;
@@ -693,11 +1705,30 @@ public class T5WolfSolverFeature implements Feature {
             Wolf matched = findUniqueChiefUnderPoint(wolf.getX(), wolf.getY(), wolf.getZ(), candidateChiefs, 0.49, 1.8);
             if (matched != null) {
                 clearFallbackLock();
+                ROUND_TRACKER.reset();
                 return new SolveResult(matched.getId(), chiefTypeByWolfId.get(matched.getId()));
             }
         }
 
-        // Tier 3: Behavioral fallback ONLY when no other players' bosses are active nearby
+        // Backup Tier 3A & 3B (ws-solver style): OpeningFlight handoff & Round contact/host-drift tracking
+        if (trackedBoss != null && trackedBoss.isInvisible() && !OTHER_BOSS_ENTITY_IDS.containsKey(trackedBoss.getId())) {
+            Vec3 soulPos = trackedBoss.trackingPosition();
+            int flightTarget = OPENING_FLIGHT.handOffTarget(nowTick, soulPos, wolfById, chiefIdSet);
+            int roundTarget = ROUND_TRACKER.observe(trackedBoss, soulPos, candidateChiefs, wolfById, chiefIdSet, OPENING_FLIGHT.lockedTargetId);
+            if (roundTarget != -1) {
+                OPENING_FLIGHT.reset();
+                clearFallbackLock();
+                return new SolveResult(roundTarget, chiefTypeByWolfId.get(roundTarget));
+            }
+            if (flightTarget != -1) {
+                clearFallbackLock();
+                return new SolveResult(flightTarget, chiefTypeByWolfId.get(flightTarget));
+            }
+        } else {
+            ROUND_TRACKER.reset();
+        }
+
+        // Backup Tier 4: Behavioral fallback ONLY when no other players' bosses are active nearby
         if (!hasOtherBosses && (trackedBoss == null || trackedBoss.isInvisible())) {
             if (fallbackLockedChiefId != -1 && chiefIdSet.contains(fallbackLockedChiefId)) {
                 return new SolveResult(fallbackLockedChiefId, fallbackLockedChiefType);
@@ -714,8 +1745,11 @@ public class T5WolfSolverFeature implements Feature {
     }
 
     private static SolveResult solveForceNearest(
+            int nowTick,
             Vec3 playerPos,
+            Wolf trackedBoss,
             List<Wolf> candidateChiefs,
+            Set<Integer> chiefIdSet,
             Map<Integer, ChiefType> chiefTypeByWolfId,
             List<TagEntry> bossTags,
             Set<Integer> allBossWolfIds,
@@ -723,12 +1757,7 @@ public class T5WolfSolverFeature implements Feature {
             Map<Integer, Wolf> wolfById,
             long now) {
 
-        Set<Integer> chiefIdSet = new HashSet<>();
-        for (Wolf c : candidateChiefs) {
-            chiefIdSet.add(c.getId());
-        }
-
-        // Collect all Chiefs currently ridden by any non-chief Wolf (via direct/indirect passengers, boss vehicle, or packet cache)
+        // Primary Tier 1A/1B/1C: Nearest Chief ridden by any non-chief Wolf
         Set<Integer> possessedChiefIds = new HashSet<>();
         for (Wolf chief : candidateChiefs) {
             if (findMountedWolfOnChief(chief, wolfById, now) != null) {
@@ -749,6 +1778,19 @@ public class T5WolfSolverFeature implements Feature {
             }
         }
 
+        // Case A: Boss is visible and no Chief is mounted yet -> follow ws-solver trueForm (dive target if diving, else Boss itself)
+        if (possessedChiefIds.isEmpty() && trackedBoss != null && trackedBoss.isAlive()
+                && !trackedBoss.isInvisible() && trackedBoss.getVehicle() == null) {
+            ROUND_TRACKER.reset();
+            int diveTarget = OPENING_FLIGHT.getActiveDiveTarget(chiefIdSet);
+            if (diveTarget != -1) {
+                clearFallbackLock();
+                return new SolveResult(diveTarget, chiefTypeByWolfId.get(diveTarget));
+            }
+            clearFallbackLock();
+            return new SolveResult(trackedBoss.getId(), null);
+        }
+
         if (!possessedChiefIds.isEmpty()) {
             Wolf nearest = null;
             double bestDistSq = Double.MAX_VALUE;
@@ -764,11 +1806,30 @@ public class T5WolfSolverFeature implements Feature {
             }
             if (nearest != null) {
                 clearFallbackLock();
+                ROUND_TRACKER.reset();
                 return new SolveResult(nearest.getId(), chiefTypeByWolfId.get(nearest.getId()));
             }
         }
 
-        // Tier 1D: Nearest Chief with a Packmaster Soul tag over it while boss wolf is hidden
+        // Case B: ws-solver RoundTracker + OpeningFlight handoff (fast dive/contact tracking on invisible boss)
+        if (trackedBoss != null && trackedBoss.isInvisible()) {
+            Vec3 soulPos = trackedBoss.trackingPosition();
+            int flightTarget = OPENING_FLIGHT.handOffTarget(nowTick, soulPos, wolfById, chiefIdSet);
+            int roundTarget = ROUND_TRACKER.observe(trackedBoss, soulPos, candidateChiefs, wolfById, chiefIdSet, OPENING_FLIGHT.lockedTargetId);
+            if (roundTarget != -1) {
+                OPENING_FLIGHT.reset();
+                clearFallbackLock();
+                return new SolveResult(roundTarget, chiefTypeByWolfId.get(roundTarget));
+            }
+            if (flightTarget != -1) {
+                clearFallbackLock();
+                return new SolveResult(flightTarget, chiefTypeByWolfId.get(flightTarget));
+            }
+        } else {
+            ROUND_TRACKER.reset();
+        }
+
+        // Primary Tier 1D: Nearest Chief with Packmaster Soul tag over it
         Wolf nearestTagChief = null;
         double bestTagChiefDistSq = Double.MAX_VALUE;
         for (TagEntry bt : bossTags) {
@@ -786,10 +1847,11 @@ public class T5WolfSolverFeature implements Feature {
         }
         if (nearestTagChief != null) {
             clearFallbackLock();
+            ROUND_TRACKER.reset();
             return new SolveResult(nearestTagChief.getId(), chiefTypeByWolfId.get(nearestTagChief.getId()));
         }
 
-        // Tier 2: Nearest Chief co-located with an invisible Wolf
+        // Primary Tier 2: Nearest Chief co-located with an invisible Wolf
         Wolf nearestInvChief = null;
         double bestInvDistSq = Double.MAX_VALUE;
         for (Wolf wolf : allWolves) {
@@ -807,10 +1869,11 @@ public class T5WolfSolverFeature implements Feature {
         }
         if (nearestInvChief != null) {
             clearFallbackLock();
+            ROUND_TRACKER.reset();
             return new SolveResult(nearestInvChief.getId(), chiefTypeByWolfId.get(nearestInvChief.getId()));
         }
 
-        // Tier 3: Behavioral fallback on Chiefs near player
+        // Backup Tier 4: Behavioral fallback
         if (fallbackLockedChiefId != -1 && chiefIdSet.contains(fallbackLockedChiefId)) {
             return new SolveResult(fallbackLockedChiefId, fallbackLockedChiefType);
         }
@@ -821,6 +1884,18 @@ public class T5WolfSolverFeature implements Feature {
             return behavioral;
         }
         return SolveResult.NONE;
+    }
+
+    private static boolean nearHost(Vec3 soulPos, Wolf host, double maxHoriz, double maxVert) {
+        if (soulPos == null || host == null || !host.isAlive() || host.isInvisible()) {
+            return false;
+        }
+        if (Math.abs(host.getY() - soulPos.y) > maxVert) {
+            return false;
+        }
+        double dx = host.getX() - soulPos.x;
+        double dz = host.getZ() - soulPos.z;
+        return dx * dx + dz * dz <= maxHoriz * maxHoriz;
     }
 
     private static Wolf findUniqueChiefUnderPoint(
@@ -1005,6 +2080,47 @@ public class T5WolfSolverFeature implements Feature {
         Gizmos.line(start, targetCenter, tracerArgb, TRACER_WIDTH).setAlwaysOnTop();
     }
 
+    private static Wolf resolveWolfForNameplate(Entity tagEntity, List<Wolf> wolves) {
+        if (tagEntity == null) {
+            return null;
+        }
+        Entity vehicle = tagEntity.getVehicle();
+        if (vehicle instanceof Wolf vw && vw.isAlive()) {
+            return vw;
+        }
+        Entity root = tagEntity.getRootVehicle();
+        if (root instanceof Wolf rw && rw.isAlive()) {
+            return rw;
+        }
+
+        Wolf best = null;
+        double bestScore = Double.MAX_VALUE;
+        double secondScore = Double.MAX_VALUE;
+        for (Wolf wolf : wolves) {
+            double dx = wolf.getX() - tagEntity.getX();
+            double dz = wolf.getZ() - tagEntity.getZ();
+            double horizSq = dx * dx + dz * dz;
+            double dy = tagEntity.getY() - wolf.getY();
+            if (horizSq <= 0.64 && dy >= -0.35 && dy <= 3.2) {
+                if (tagEntity.getId() == wolf.getId() + 1) {
+                    return wolf;
+                }
+                double score = horizSq + Math.abs(dy - wolf.getBbHeight()) * 0.03;
+                if (score < bestScore) {
+                    secondScore = bestScore;
+                    bestScore = score;
+                    best = wolf;
+                } else if (score < secondScore) {
+                    secondScore = score;
+                }
+            }
+        }
+        if (best != null && (secondScore == Double.MAX_VALUE || secondScore - bestScore >= 0.05)) {
+            return best;
+        }
+        return null;
+    }
+
     private static Wolf resolveWolfForOwnerTag(
             TagEntry ownerTag,
             List<TagEntry> bossTags,
@@ -1092,6 +2208,9 @@ public class T5WolfSolverFeature implements Feature {
             double horizSq = dx * dx + dz * dz;
             double dy = tagEntity.getY() - wolf.getY();
             if (horizSq <= 2.25 && dy >= -0.8 && dy <= 3.8) {
+                if (tagEntity.getId() == wolf.getId() + 1) {
+                    return wolf;
+                }
                 double distSq = horizSq + dy * dy;
                 if (distSq < bestDistSq) {
                     bestDistSq = distSq;
@@ -1106,11 +2225,26 @@ public class T5WolfSolverFeature implements Feature {
         return resolveWolfForTag(tagEntity, wolves, excludeWolfIds, false);
     }
 
+    private static boolean isBossTagText(String lower) {
+        return lower.contains("packmaster soul") || lower.contains("sven packmaster v");
+    }
+
     private static ChiefType classifyChiefTag(String lower) {
-        if (lower.contains("explosive wolf")) return ChiefType.EXPLOSIVE;
-        if (lower.contains("warrior wolf")) return ChiefType.WARRIOR;
-        if (lower.contains("ranger wolf")) return ChiefType.RANGER;
-        if (lower.contains("howling wolf")) return ChiefType.HOWLING;
+        if (lower.contains("pup")) {
+            return null;
+        }
+        if (lower.contains("warrior wolf") || (lower.contains("chief") && lower.contains("warrior"))) {
+            return ChiefType.WARRIOR;
+        }
+        if (lower.contains("ranger wolf") || (lower.contains("chief") && lower.contains("ranger"))) {
+            return ChiefType.RANGER;
+        }
+        if (lower.contains("howling wolf") || (lower.contains("chief") && lower.contains("howling"))) {
+            return ChiefType.HOWLING;
+        }
+        if (lower.contains("explosive wolf") || (lower.contains("chief") && lower.contains("explosive"))) {
+            return ChiefType.EXPLOSIVE;
+        }
         return null;
     }
 
@@ -1125,7 +2259,6 @@ public class T5WolfSolverFeature implements Feature {
             if (after.isEmpty()) {
                 return null;
             }
-            // Strip any trailing punctuation if present
             while (!after.isEmpty() && !Character.isLetterOrDigit(after.charAt(after.length() - 1))
                     && after.charAt(after.length() - 1) != '_') {
                 after = after.substring(0, after.length() - 1).trim();
@@ -1152,10 +2285,6 @@ public class T5WolfSolverFeature implements Feature {
             if (custom != null && !custom.isBlank()) {
                 return custom.trim();
             }
-        }
-        String display = ChatFormatting.stripFormatting(entity.getDisplayName().getString());
-        if (display != null && !display.isBlank()) {
-            return display.trim();
         }
         return null;
     }
@@ -1238,23 +2367,88 @@ public class T5WolfSolverFeature implements Feature {
         }
     }
 
-    private static void clearFallbackLock() {
-        fallbackLockedChiefId = -1;
-        fallbackLockedChiefType = null;
+    private static void retireFight(int nowTick) {
+        if (trackedBossEntityId != -1) {
+            recentEndedBossId = trackedBossEntityId;
+            recentEndedAtTick = nowTick;
+        }
+        boolean forceNearest = ModConfig.getInstance().t5WolfForceNearestBoss;
+        if (forceNearest) {
+            Set<Integer> wrongs = new HashSet<>(KNOWN_PACK_CHIEF_IDS);
+            wrongs.addAll(ACTIVE_PACK_CHIEF_IDS);
+            if (trackedBossEntityId != -1) {
+                wrongs.add(trackedBossEntityId);
+            }
+            if (!wrongs.isEmpty()) {
+                FINISHED_WRONG_IDS.clear();
+                FINISHED_WRONG_IDS.addAll(wrongs);
+                for (Map.Entry<Integer, Integer> e : NAMEPLATE_TO_WOLF_ID.entrySet()) {
+                    if (wrongs.contains(e.getValue())) {
+                        FINISHED_WRONG_IDS.add(e.getKey());
+                    }
+                }
+                finishedUntilTick = nowTick + FINISHED_WRONG_TTL_TICKS;
+                hiddenEntityIds = new IntOpenHashSet(FINISHED_WRONG_IDS);
+            }
+        } else if (!ACTIVE_PACK_CHIEF_IDS.isEmpty()) {
+            FINISHED_WRONG_IDS.clear();
+            FINISHED_WRONG_IDS.addAll(ACTIVE_PACK_CHIEF_IDS);
+            for (Map.Entry<Integer, Integer> e : LAST_TAG_TO_WOLF.entrySet()) {
+                if (ACTIVE_PACK_CHIEF_IDS.contains(e.getValue())) {
+                    FINISHED_WRONG_IDS.add(e.getKey());
+                }
+            }
+            finishedUntilTick = nowTick + FINISHED_WRONG_TTL_TICKS;
+            hiddenEntityIds = new IntOpenHashSet(FINISHED_WRONG_IDS);
+        }
+        clearActiveFightState();
+        refreshFastRenderFlags(ModConfig.getInstance());
     }
 
-    private static void resetAllState() {
+    private static void clearActiveFightState() {
         highlightedEntityId = -1;
-        solverActiveFlag = false;
+        activeTrueFormEntityId = -1;
         trackedBossEntityId = -1;
         trackedBossConfirmedMine = false;
         lastKnownBossPos = null;
         lastBossSeenMs = 0L;
         possessHintUntilMs = 0L;
         vulnerableHintUntilMs = 0L;
-        PASSENGER_CACHE.clear();
-        OTHER_BOSS_ENTITY_IDS.clear();
+        concealedWithoutTargetTicks = 0;
+        ACTIVE_PACK_CHIEF_IDS.clear();
+        KNOWN_PACK_CHIEF_IDS.clear();
+        OPENING_FLIGHT.reset();
+        ROUND_TRACKER.reset();
         CHIEF_MOTION.clear();
         clearFallbackLock();
+    }
+
+    private static void clearFallbackLock() {
+        fallbackLockedChiefId = -1;
+        fallbackLockedChiefType = null;
+    }
+
+    private static void resetAllState() {
+        clearActiveFightState();
+        solverActiveFlag = false;
+        highlightActiveFlag = false;
+        hideActiveFlag = false;
+        hasNearbyWolves = false;
+        hiddenEntityIds = EMPTY_INT_SET;
+        PASSENGER_CACHE.clear();
+        OTHER_BOSS_ENTITY_IDS.clear();
+        LAST_OBSERVED_BOSS_IDS.clear();
+        PREEXISTING_BOSS_IDS.clear();
+        LAST_TAG_TO_WOLF.clear();
+        NAMEPLATE_TO_WOLF_ID.clear();
+        FINISHED_WRONG_IDS.clear();
+        finishedUntilTick = -1;
+        spawnWindowOpensTick = -1;
+        spawnWindowExpiresTick = -1;
+        spawnOriginPos = null;
+        cocoonedBossId = -1;
+        cocoonCompletionPending = false;
+        recentEndedBossId = -1;
+        recentEndedAtTick = -1;
     }
 }

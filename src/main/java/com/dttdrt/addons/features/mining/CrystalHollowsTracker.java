@@ -213,6 +213,7 @@ public class CrystalHollowsTracker {
     private static volatile String lastChatCoordSig = "";
     private static volatile long lastChatCoordMs = 0L;
     private static int tickCounter = 0;
+    private static int ticksSinceLevelChange = 0;
 
     public static boolean isInGemstoneMiningArea() {
         if (inCrystalHollows || inMineshaftOrDwarven) return true;
@@ -676,11 +677,16 @@ public class CrystalHollowsTracker {
             inMineshaftOrDwarven = false;
             inMineshaft = false;
             currentZoneName = "";
+            tickCounter = 0;
+            ticksSinceLevelChange = 0;
             resetActiveLocationsOnly();
         }
 
-        // Evaluate scoreboard & entities every 5 ticks (4x/sec) to keep overhead near zero
-        if (++tickCounter % 5 != 0) {
+        // Poll every 5 ticks right after world change, then slow to 1x/sec once settled
+        ticksSinceLevelChange++;
+        tickCounter++;
+        int pollInterval = ticksSinceLevelChange <= 40 ? 5 : 20;
+        if (tickCounter % pollInterval != 0) {
             return;
         }
 
@@ -768,8 +774,11 @@ public class CrystalHollowsTracker {
             handleServerChange(detectedServer);
         }
 
-        // Fallback/confirmation via TabList "Area: Crystal Hollows" / "Mineshaft" / "Dwarven Mines"
-        if (!detectedHollows && !detectedMineshaft && mc.getConnection() != null) {
+        // Fallback/confirmation via TabList "Area: Crystal Hollows" / "Mineshaft" / "Dwarven Mines" (single pass)
+        boolean needTabAreaScan = (!detectedHollows && !detectedMineshaft && detectedZone.isEmpty())
+                || (detectedMineshaft && !isMineshaftZone(detectedZone));
+        boolean tabFoundMineshaft = false;
+        if (needTabAreaScan && mc.getConnection() != null) {
             for (PlayerInfo info : mc.getConnection().getListedOnlinePlayers()) {
                 Component tabName = info.getTabListDisplayName();
                 if (tabName == null) continue;
@@ -778,7 +787,11 @@ public class CrystalHollowsTracker {
                     if (clean.contains("Crystal Hollows")) {
                         detectedHollows = true;
                         break;
-                    } else if (clean.contains("Mineshaft") || clean.contains("Dwarven Mines")) {
+                    } else if (clean.contains("Mineshaft")) {
+                        detectedMineshaft = true;
+                        tabFoundMineshaft = true;
+                        break;
+                    } else if (clean.contains("Dwarven Mines")) {
                         detectedMineshaft = true;
                         break;
                     }
@@ -788,25 +801,12 @@ public class CrystalHollowsTracker {
 
         inCrystalHollows = detectedHollows;
         inMineshaftOrDwarven = detectedMineshaft;
-        inMineshaft = isMineshaftZone(detectedZone) || hasMineshaftTabArea(mc);
+        inMineshaft = isMineshaftZone(detectedZone) || tabFoundMineshaft;
         currentZoneName = detectedZone;
     }
 
     private static boolean isMineshaftZone(String zone) {
         return zone != null && zone.toLowerCase(Locale.ROOT).contains("mineshaft");
-    }
-
-    private static boolean hasMineshaftTabArea(Minecraft mc) {
-        if (mc.getConnection() == null) return false;
-        for (PlayerInfo info : mc.getConnection().getListedOnlinePlayers()) {
-            Component tabName = info.getTabListDisplayName();
-            if (tabName == null) continue;
-            String clean = stripColors(tabName.getString()).trim().toLowerCase(Locale.ROOT);
-            if (clean.startsWith("area:") && clean.contains("mineshaft")) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static boolean isMineshaftOrDwarvenZone(String zone) {
@@ -893,8 +893,21 @@ public class CrystalHollowsTracker {
     }
 
     public static String stripColors(String input) {
-        if (input == null) return "";
-        return COLOR_CODE_PATTERN.matcher(input).replaceAll("");
+        if (input == null || input.isEmpty()) return "";
+        int first = input.indexOf('\u00A7');
+        if (first < 0) return input;
+        int len = input.length();
+        StringBuilder sb = new StringBuilder(len);
+        sb.append(input, 0, first);
+        for (int i = first; i < len; i++) {
+            char c = input.charAt(i);
+            if (c == '\u00A7' && i + 1 < len) {
+                i++;
+                continue;
+            }
+            sb.append(c);
+        }
+        return sb.toString();
     }
 
     private static double clamp(double val, double min, double max) {

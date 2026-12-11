@@ -58,8 +58,11 @@ public final class ChromaRenderState {
         if (color == null) {
             return false;
         }
+        if (color == CHROMA_TEXT_COLOR) {
+            return true;
+        }
         String name = ((TextColorAccessor) (Object) color).dttdrt$getName();
-        return CHROMA_COLOR_NAME.equals(name);
+        return name != null && CHROMA_COLOR_NAME.equals(name);
     }
 
     public static boolean isNotActuallyEqualBecauseOfChroma(TextColor self, Object other) {
@@ -132,7 +135,7 @@ public final class ChromaRenderState {
     }
 
     public static void computeChromaBufferSlice() {
-        if ((!isChromaFeatureActive() && !chromaPipelineUsedThisFrame) || chromaBufferSlice != null) {
+        if (!chromaPipelineUsedThisFrame || chromaBufferSlice != null) {
             return;
         }
         writeChromaBufferSlice();
