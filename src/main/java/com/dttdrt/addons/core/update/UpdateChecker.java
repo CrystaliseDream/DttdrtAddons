@@ -25,10 +25,13 @@ import net.minecraft.network.chat.MutableComponent;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.URI;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.util.Locale;
 import java.util.Map;
@@ -68,12 +71,15 @@ public final class UpdateChecker {
 
     private static volatile boolean updateAvailable = false;
     private static volatile boolean stagedUpdateReady = false;
-    private static volatile String currentVersion = "1.1.9";
+    private static volatile String currentVersion = "1.2.0";
     private static volatile String latestVersion = "";
     private static volatile String latestPageUrl = REPO_URL;
     private static volatile Path stagedOldJar = null;
     private static volatile Path stagedNewJar = null;
     private static volatile Path stagedTargetJar = null;
+    private static volatile Path leaseLockFile = null;
+    private static volatile FileChannel leaseChannel = null;
+    private static volatile FileLock leaseLock = null;
     private static int inWorldTicks = 0;
 
     private record ReleaseAsset(String name, String downloadUrl, long size, String sha256) {}
@@ -91,6 +97,7 @@ public final class UpdateChecker {
 
         CompletableFuture.runAsync(() -> {
             try {
+                acquireInstanceLease();
                 cleanupUpdateTempFiles();
                 ReleaseInfo remote = fetchLatestRemoteVersion(mcVersion);
                 if (remote != null && remote.version() != null && !remote.version().isEmpty()) {
@@ -174,35 +181,77 @@ public final class UpdateChecker {
             return;
         }
         try {
+            acquireInstanceLease();
             String javaExec = resolveJavaExecutable();
             Path updateDir = ConfigPaths.getConfigPath().resolve("update");
             Files.createDirectories(updateDir);
-            Path runnerJar = updateDir.resolve("updater-runner.jar");
+
             Path launchClasspathJar = newJar;
+            Path runnerJar = updateDir.resolve("updater-runner.jar");
             try {
                 Files.copy(newJar, runnerJar, StandardCopyOption.REPLACE_EXISTING);
                 launchClasspathJar = runnerJar;
-            } catch (Throwable ignored) {
+            } catch (Throwable copyErr) {
+                try {
+                    Path fallbackRunner = updateDir.resolve("updater-runner-" + System.currentTimeMillis() + ".jar");
+                    Files.copy(newJar, fallbackRunner, StandardCopyOption.REPLACE_EXISTING);
+                    launchClasspathJar = fallbackRunner;
+                } catch (Throwable ignored) {
+                }
             }
+
             Path logFile = updateDir.resolve("last_update.log");
+            Path launcherOut = updateDir.resolve("helper_launcher.log");
+            Path lockFile = leaseLockFile != null ? leaseLockFile : updateDir.resolve("instance.lock");
             long pid = ProcessHandle.current().pid();
+
             ProcessBuilder pb = new ProcessBuilder(
                     javaExec,
+                    "-Xmx64m",
                     "-cp", launchClasspathJar.toAbsolutePath().toString(),
                     SelfUpdaterMain.class.getName(),
+                    lockFile.toAbsolutePath().toString(),
                     Long.toString(pid),
                     oldJar.toAbsolutePath().toString(),
                     newJar.toAbsolutePath().toString(),
                     targetJar.toAbsolutePath().toString(),
                     logFile.toAbsolutePath().toString()
             );
-            pb.redirectInput(ProcessBuilder.Redirect.DISCARD);
-            pb.redirectOutput(ProcessBuilder.Redirect.DISCARD);
-            pb.redirectError(ProcessBuilder.Redirect.DISCARD);
-            pb.start();
-            ModLogManager.info("Update", "Spawned background updater for v" + latestVersion);
+            pb.directory(updateDir.toFile());
+            pb.redirectErrorStream(true);
+            pb.redirectOutput(launcherOut.toFile());
+            Process proc = pb.start();
+            try {
+                proc.getOutputStream().close();
+            } catch (Throwable ignored) {
+            }
+            ModLogManager.info("Update", "Spawned detached updater for v" + latestVersion);
         } catch (Throwable t) {
+            UPDATER_LAUNCHED.set(false);
             ModLogManager.info("Update", "Failed to spawn background updater: " + t.getMessage());
+        }
+    }
+
+    private static synchronized void acquireInstanceLease() {
+        if (leaseLock != null && leaseChannel != null && leaseChannel.isOpen()) {
+            return;
+        }
+        try {
+            Path updateDir = ConfigPaths.getConfigPath().resolve("update");
+            Files.createDirectories(updateDir);
+            Path lockPath = updateDir.resolve("instance.lock").toAbsolutePath().normalize();
+            FileChannel ch = FileChannel.open(
+                    lockPath,
+                    StandardOpenOption.CREATE,
+                    StandardOpenOption.READ,
+                    StandardOpenOption.WRITE
+            );
+            FileLock lock = ch.lock(0L, Long.MAX_VALUE, true);
+            leaseLockFile = lockPath;
+            leaseChannel = ch;
+            leaseLock = lock;
+        } catch (Throwable t) {
+            ModLogManager.info("Update", "Instance lease unavailable: " + t.getMessage());
         }
     }
 
@@ -232,6 +281,7 @@ public final class UpdateChecker {
             Files.createDirectories(updateDir);
             if (Files.isRegularFile(stagedJar) && verifyDownloadedJar(stagedJar, remote.version(), asset)) {
                 markStaged(oldJar, stagedJar, targetInMods);
+                launchStagedUpdateIfReady();
                 ModLogManager.info("Update", "Reused verified staged jar: " + stagedJar.getFileName());
                 return;
             }
@@ -255,7 +305,8 @@ public final class UpdateChecker {
 
             Files.move(partFile, stagedJar, StandardCopyOption.REPLACE_EXISTING);
             markStaged(oldJar, stagedJar, targetInMods);
-            ModLogManager.info("Update", "Staged verified update: " + stagedJar.getFileName() + " (will apply on exit)");
+            launchStagedUpdateIfReady();
+            ModLogManager.info("Update", "Staged verified update: " + stagedJar.getFileName() + " (detached helper waiting for exit)");
         } catch (Throwable t) {
             try {
                 Files.deleteIfExists(partFile);
@@ -424,7 +475,7 @@ public final class UpdateChecker {
                         if (!Files.isRegularFile(p)) {
                             return;
                         }
-                        if (name.endsWith(".part") || name.endsWith(".tmp") || "updater-runner.jar".equals(name)) {
+                        if (name.endsWith(".part") || name.endsWith(".tmp") || name.startsWith("updater-runner")) {
                             Files.deleteIfExists(p);
                             return;
                         }
@@ -461,9 +512,9 @@ public final class UpdateChecker {
             return FabricLoader.getInstance()
                     .getModContainer(DttdrtAddons.MOD_ID)
                     .map(c -> c.getMetadata().getVersion().getFriendlyString())
-                    .orElse("1.1.9");
+                    .orElse("1.2.0");
         } catch (Throwable ignored) {
-            return "1.1.9";
+            return "1.2.0";
         }
     }
 

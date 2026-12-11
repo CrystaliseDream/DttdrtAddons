@@ -26,6 +26,7 @@ import com.dttdrt.addons.features.mining.profit.ProfitDataStore;
 import com.dttdrt.addons.features.nametag.NametagFeature;
 import com.dttdrt.addons.features.party.PartyVoteFeature;
 import com.dttdrt.addons.features.storage.StorageData;
+import com.dttdrt.addons.features.toolbox.SifengSoundFeature;
 import com.dttdrt.addons.gui.DttdrtMainScreen;
 import com.dttdrt.addons.render.chroma.ChromaRenderPipelines;
 import com.dttdrt.addons.render.chroma.ChromaRenderState;
@@ -132,6 +133,7 @@ public class DttdrtAddons implements ClientModInitializer {
         FeatureManager.register(new DamageTrackerFeature());
         FeatureManager.register(new MuteGhastSoundsFeature());
         FeatureManager.register(new T5WolfSolverFeature());
+        FeatureManager.register(new SifengSoundFeature());
 
         // 4. Register client commands (/da, /daapply, /daretry) - always available even when unauthorized
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {

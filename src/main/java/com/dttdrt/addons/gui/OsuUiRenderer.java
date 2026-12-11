@@ -583,6 +583,20 @@ public class OsuUiRenderer {
             drawRoundedRect(g, bx + 9, by + 11, 5, 2, 1, argb);
             return;
         }
+        if ("Toolbox".equals(section)) {
+            int pad = 2;
+            int bx = x + pad;
+            int by = y + pad;
+            int bw = Math.max(8, size - pad * 2);
+            int bh = Math.max(8, size - pad * 2);
+            int handleW = Math.max(6, bw / 2);
+            int handleX = bx + (bw - handleW) / 2;
+            drawRoundedBorder(g, handleX, by, handleW, 4, 1, argb);
+            drawRoundedBorder(g, bx, by + 3, bw, Math.max(6, bh - 3), 3, argb);
+            drawRoundedRect(g, bx + 2, by + 3 + Math.max(3, (bh - 3) / 2 - 1), Math.max(4, bw - 4), 2, 1, argb);
+            drawRoundedRect(g, bx + bw / 2 - 1, by + 3 + Math.max(2, (bh - 3) / 2 - 2), 2, 4, 1, argb);
+            return;
+        }
         int sx = switch (section) {
             case "Market" -> ICON_MARKET_X;
             case "Mining" -> ICON_MINING_X;

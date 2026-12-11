@@ -2,16 +2,20 @@ package com.dttdrt.addons.audio;
 
 import com.dttdrt.addons.core.config.ModConfig;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.sounds.JOrbisAudioStream;
 import net.minecraft.sounds.SoundSource;
 import org.lwjgl.openal.AL10;
 import org.lwjgl.openal.ALC10;
 
+import javax.sound.sampled.AudioFormat;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 
@@ -55,6 +59,10 @@ public final class OsuSoundEngine {
 
     private static final Map<String, PcmSample> DECODED_SAMPLES = new HashMap<>();
     private static final Map<String, Integer> AL_BUFFERS = new HashMap<>();
+    private static final Map<String, PcmSample> CUSTOM_DECODED_SAMPLES = new HashMap<>();
+    private static final Map<String, Integer> CUSTOM_AL_BUFFERS = new HashMap<>();
+    private static final Map<String, Integer> CUSTOM_BOOSTED_AL_BUFFERS = new HashMap<>();
+    private static final int MAX_BOOSTED_BUFFERS = 32;
     private static final int SOURCE_POOL_SIZE = 16;
     private static int[] sourcePool;
     private static int sourceCursor = 0;
@@ -217,6 +225,174 @@ public final class OsuSoundEngine {
         } catch (Throwable ignored) {}
     }
 
+    /**
+     * Plays a custom bundled WAV or OGG Vorbis resource independent of the UI sound toggle, supporting linear gain up to 10.0x (500% slider).
+     */
+    public static synchronized void playCustomSample(String resourcePath, float linearGain) {
+        if (resourcePath == null || linearGain <= 0.005f) return;
+        try {
+            long ctx = ALC10.alcGetCurrentContext();
+            if (ctx == 0L) return;
+
+            ensureDecoded();
+            if (ctx != activeAlcContext || sourcePool == null) {
+                rebuildOpenAlObjects(ctx);
+            }
+
+            Integer baseBufId = ensureCustomBuffer(resourcePath);
+            if (baseBufId == null || baseBufId <= 0 || sourcePool == null) return;
+
+            float masterVol = 1.0f;
+            Minecraft mc = Minecraft.getInstance();
+            if (mc != null && mc.options != null) {
+                masterVol = Math.max(0.0f, Math.min(1.0f, mc.options.getFinalSoundSourceVolume(SoundSource.MASTER)));
+            }
+            float effectiveGain = Math.max(0.0f, Math.min(10.0f, linearGain * masterVol));
+            if (effectiveGain <= 0.005f) return;
+
+            int playBufId = baseBufId;
+            float alGain = effectiveGain;
+            if (effectiveGain > 1.0f) {
+                int boost = Math.max(2, Math.min(10, (int) Math.ceil(effectiveGain)));
+                alGain = Math.max(0.0f, Math.min(1.0f, effectiveGain / boost));
+                Integer boostedBuf = ensureBoostedCustomBuffer(resourcePath, boost);
+                if (boostedBuf != null && boostedBuf > 0) {
+                    playBufId = boostedBuf;
+                } else {
+                    alGain = 1.0f;
+                }
+            }
+
+            int src = acquireSource();
+            if (src <= 0) return;
+
+            AL10.alSourceStop(src);
+            AL10.alSourcei(src, AL10.AL_BUFFER, playBufId);
+            AL10.alSourcef(src, AL10.AL_PITCH, 1.0f);
+            AL10.alSourcef(src, AL10.AL_GAIN, alGain);
+            AL10.alSource3f(src, AL10.AL_POSITION, 0.0f, 0.0f, 0.0f);
+            AL10.alSourcePlay(src);
+        } catch (Throwable ignored) {}
+    }
+
+    private static Integer ensureBoostedCustomBuffer(String resourcePath, int boost) {
+        String key = resourcePath + "@" + boost;
+        Integer existing = CUSTOM_BOOSTED_AL_BUFFERS.get(key);
+        if (existing != null && existing > 0) {
+            return existing;
+        }
+        PcmSample base = CUSTOM_DECODED_SAMPLES.get(resourcePath);
+        if (base == null) {
+            return null;
+        }
+        if (CUSTOM_BOOSTED_AL_BUFFERS.size() >= MAX_BOOSTED_BUFFERS) {
+            evictUnusedBoostedBuffer();
+        }
+        ByteBuffer scaled = scalePcmSample(base, boost);
+        if (scaled == null || scaled.remaining() <= 0) {
+            return null;
+        }
+        int buf = AL10.alGenBuffers();
+        AL10.alBufferData(buf, base.alFormat(), scaled, base.sampleRate());
+        CUSTOM_BOOSTED_AL_BUFFERS.put(key, buf);
+        return buf;
+    }
+
+    private static void evictUnusedBoostedBuffer() {
+        String victimKey = null;
+        int victimBuf = 0;
+        for (Map.Entry<String, Integer> entry : CUSTOM_BOOSTED_AL_BUFFERS.entrySet()) {
+            int candidate = entry.getValue() != null ? entry.getValue() : 0;
+            if (candidate <= 0) {
+                victimKey = entry.getKey();
+                break;
+            }
+            if (!isBufferInUse(candidate)) {
+                victimKey = entry.getKey();
+                victimBuf = candidate;
+                break;
+            }
+        }
+        if (victimKey != null) {
+            CUSTOM_BOOSTED_AL_BUFFERS.remove(victimKey);
+            if (victimBuf > 0) {
+                AL10.alDeleteBuffers(victimBuf);
+            }
+        }
+    }
+
+    private static boolean isBufferInUse(int bufId) {
+        if (sourcePool == null) return false;
+        for (int src : sourcePool) {
+            int state = AL10.alGetSourcei(src, AL10.AL_SOURCE_STATE);
+            if (state == AL10.AL_PLAYING || state == AL10.AL_PAUSED) {
+                if (AL10.alGetSourcei(src, AL10.AL_BUFFER) == bufId) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static ByteBuffer scalePcmSample(PcmSample base, int boost) {
+        ByteBuffer src = base.data().duplicate().order(ByteOrder.LITTLE_ENDIAN);
+        src.rewind();
+        int bytes = src.remaining();
+        if (bytes <= 0) return null;
+        ByteBuffer out = ByteBuffer.allocateDirect(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        int fmt = base.alFormat();
+        if (fmt == AL10.AL_FORMAT_MONO8 || fmt == AL10.AL_FORMAT_STEREO8) {
+            for (int i = 0; i < bytes; i++) {
+                int centered = (src.get() & 0xFF) - 128;
+                int scaled = Math.max(-128, Math.min(127, centered * boost));
+                out.put((byte) (scaled + 128));
+            }
+        } else {
+            int samples = bytes / 2;
+            for (int i = 0; i < samples; i++) {
+                int scaled = src.getShort() * boost;
+                if (scaled > 32767) {
+                    scaled = 32767;
+                } else if (scaled < -32768) {
+                    scaled = -32768;
+                }
+                out.putShort((short) scaled);
+            }
+            if ((bytes & 1) != 0) {
+                out.put(src.get());
+            }
+        }
+        out.flip();
+        return out;
+    }
+
+    private static Integer ensureCustomBuffer(String resourcePath) {
+        Integer existing = CUSTOM_AL_BUFFERS.get(resourcePath);
+        if (existing != null && existing > 0) {
+            return existing;
+        }
+        PcmSample pcm = CUSTOM_DECODED_SAMPLES.get(resourcePath);
+        if (pcm == null) {
+            try (InputStream is = OsuSoundEngine.class.getResourceAsStream(resourcePath)) {
+                if (is == null) return null;
+                byte[] bytes = readAllBytes(is);
+                pcm = parseAudio(resourcePath, bytes);
+                if (pcm != null) {
+                    CUSTOM_DECODED_SAMPLES.put(resourcePath, pcm);
+                }
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
+        if (pcm == null) return null;
+        int buf = AL10.alGenBuffers();
+        ByteBuffer dup = pcm.data().duplicate();
+        dup.rewind();
+        AL10.alBufferData(buf, pcm.alFormat(), dup, pcm.sampleRate());
+        CUSTOM_AL_BUFFERS.put(resourcePath, buf);
+        return buf;
+    }
+
     private static int acquireSource() {
         for (int s : sourcePool) {
             int state = AL10.alGetSourcei(s, AL10.AL_SOURCE_STATE);
@@ -231,6 +407,8 @@ public final class OsuSoundEngine {
 
     private static synchronized void rebuildOpenAlObjects(long ctx) {
         AL_BUFFERS.clear();
+        CUSTOM_AL_BUFFERS.clear();
+        CUSTOM_BOOSTED_AL_BUFFERS.clear();
         sourcePool = new int[SOURCE_POOL_SIZE];
         for (int i = 0; i < SOURCE_POOL_SIZE; i++) {
             int src = AL10.alGenSources();
@@ -246,6 +424,14 @@ public final class OsuSoundEngine {
             dup.rewind();
             AL10.alBufferData(buf, pcm.alFormat(), dup, pcm.sampleRate());
             AL_BUFFERS.put(e.getKey(), buf);
+        }
+        for (Map.Entry<String, PcmSample> e : CUSTOM_DECODED_SAMPLES.entrySet()) {
+            PcmSample pcm = e.getValue();
+            int buf = AL10.alGenBuffers();
+            ByteBuffer dup = pcm.data().duplicate();
+            dup.rewind();
+            AL10.alBufferData(buf, pcm.alFormat(), dup, pcm.sampleRate());
+            CUSTOM_AL_BUFFERS.put(e.getKey(), buf);
         }
         activeAlcContext = ctx;
     }
@@ -273,6 +459,42 @@ public final class OsuSoundEngine {
             baos.write(buf, 0, n);
         }
         return baos.toByteArray();
+    }
+
+    private static PcmSample parseAudio(String resourcePath, byte[] bytes) {
+        if (bytes == null || bytes.length == 0) return null;
+        if (isOgg(resourcePath, bytes)) {
+            return parseOgg(bytes);
+        }
+        return parseWav(bytes);
+    }
+
+    private static boolean isOgg(String resourcePath, byte[] bytes) {
+        if (bytes.length >= 4
+                && bytes[0] == 'O' && bytes[1] == 'g' && bytes[2] == 'g' && bytes[3] == 'S') {
+            return true;
+        }
+        return resourcePath != null && resourcePath.toLowerCase(Locale.ROOT).endsWith(".ogg");
+    }
+
+    private static PcmSample parseOgg(byte[] oggBytes) {
+        try (JOrbisAudioStream stream = new JOrbisAudioStream(new ByteArrayInputStream(oggBytes))) {
+            AudioFormat fmt = stream.getFormat();
+            if (fmt == null) return null;
+            int sampleRate = Math.round(fmt.getSampleRate());
+            int channels = fmt.getChannels();
+            if (sampleRate <= 0 || (channels != 1 && channels != 2)) {
+                return null;
+            }
+            int alFormat = (channels == 1) ? AL10.AL_FORMAT_MONO16 : AL10.AL_FORMAT_STEREO16;
+            ByteBuffer pcm = stream.readAll();
+            if (pcm == null || pcm.remaining() <= 0) {
+                return null;
+            }
+            return new PcmSample(pcm, alFormat, sampleRate);
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     private static PcmSample parseWav(byte[] wav) {

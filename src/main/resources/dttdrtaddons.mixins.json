@@ -25,6 +25,7 @@
     "SoundManagerMixin",
     "T5WolfEntityMixin",
     "T5WolfMinecraftMixin",
+    "T5WolfVisibilityMixin",
     "accessor.AvatarRendererInvoker",
     "accessor.ClientInputAccessor",
     "accessor.RenderPipelinesAccessor",
