@@ -58,6 +58,7 @@ public class FeatureManager {
         cfg.partyVoteEnabled = false;
         cfg.damageTrackerEnabled = false;
         cfg.customNameEnabled = false;
+        cfg.archfiendProfitHudEnabled = false;
         ModConfig.save();
     }
 }

@@ -160,6 +160,10 @@ public class ModConfig {
     public boolean archfiendLaughEnabled = false;
     public boolean sifengRareDropSoundEnabled = false;
     public int archfiendLaughVolume = 50; // 0 .. 500 (50 = 1.0x native file volume, 500 = 10.0x)
+    public boolean archfiendProfitHudEnabled = false;
+    public int archfiendProfitHudX = 12;
+    public int archfiendProfitHudY = 140;
+    public float archfiendProfitHudScale = 1.0f;
 
     // FreeCam (100% pure client-side detached camera)
     public String freecamKey = "key.keyboard.unknown";
@@ -309,6 +313,9 @@ public class ModConfig {
         }
         if (instance.archfiendLaughVolume < 0 || instance.archfiendLaughVolume > 500) {
             instance.archfiendLaughVolume = 50;
+        }
+        if (instance.archfiendProfitHudScale < 0.50f || instance.archfiendProfitHudScale > 2.00f) {
+            instance.archfiendProfitHudScale = 1.0f;
         }
     }
 

@@ -11,12 +11,18 @@ public class SkyblockItem {
     private final String category;
     private final boolean bazaarEligible;
     private final String skinValue;
+    private final boolean soulbound;
 
     public SkyblockItem(String id, String name, String tier, String vanillaMaterial, String category, boolean bazaarEligible) {
-        this(id, name, tier, vanillaMaterial, category, bazaarEligible, null);
+        this(id, name, tier, vanillaMaterial, category, bazaarEligible, null, false);
     }
 
     public SkyblockItem(String id, String name, String tier, String vanillaMaterial, String category, boolean bazaarEligible, String skinValue) {
+        this(id, name, tier, vanillaMaterial, category, bazaarEligible, skinValue, false);
+    }
+
+    public SkyblockItem(String id, String name, String tier, String vanillaMaterial, String category,
+                        boolean bazaarEligible, String skinValue, boolean soulbound) {
         this.id = id;
         this.name = name;
         this.tier = tier != null ? tier.toUpperCase() : "COMMON";
@@ -24,6 +30,7 @@ public class SkyblockItem {
         this.category = category != null ? category : "MISC";
         this.bazaarEligible = bazaarEligible;
         this.skinValue = skinValue;
+        this.soulbound = soulbound;
     }
 
     public String getId() {
@@ -52,6 +59,10 @@ public class SkyblockItem {
 
     public String getSkinValue() {
         return skinValue;
+    }
+
+    public boolean isSoulbound() {
+        return soulbound;
     }
 
     /**

@@ -66,6 +66,7 @@ public final class OsuSoundEngine {
     private static final int SOURCE_POOL_SIZE = 16;
     private static int[] sourcePool;
     private static int sourceCursor = 0;
+    private static int activeCustomSource = 0;
 
     private static boolean samplesDecoded = false;
     private static long activeAlcContext = 0L;
@@ -226,6 +227,22 @@ public final class OsuSoundEngine {
     }
 
     /**
+     * Returns true if a custom Sifeng Sound sample is still playing on the active OpenAL context.
+     */
+    public static synchronized boolean isCustomSamplePlaying() {
+        long ctx = ALC10.alcGetCurrentContext();
+        if (ctx == 0L || ctx != activeAlcContext || sourcePool == null) {
+            return false;
+        }
+        return isActiveCustomSourcePlaying();
+    }
+
+    private static boolean isActiveCustomSourcePlaying() {
+        return activeCustomSource > 0
+                && AL10.alGetSourcei(activeCustomSource, AL10.AL_SOURCE_STATE) == AL10.AL_PLAYING;
+    }
+
+    /**
      * Plays a custom bundled WAV or OGG Vorbis resource independent of the UI sound toggle, supporting linear gain up to 10.0x (500% slider).
      */
     public static synchronized void playCustomSample(String resourcePath, float linearGain) {
@@ -237,6 +254,9 @@ public final class OsuSoundEngine {
             ensureDecoded();
             if (ctx != activeAlcContext || sourcePool == null) {
                 rebuildOpenAlObjects(ctx);
+            }
+            if (isActiveCustomSourcePlaying()) {
+                return;
             }
 
             Integer baseBufId = ensureCustomBuffer(resourcePath);
@@ -272,6 +292,7 @@ public final class OsuSoundEngine {
             AL10.alSourcef(src, AL10.AL_GAIN, alGain);
             AL10.alSource3f(src, AL10.AL_POSITION, 0.0f, 0.0f, 0.0f);
             AL10.alSourcePlay(src);
+            activeCustomSource = src;
         } catch (Throwable ignored) {}
     }
 
@@ -400,6 +421,13 @@ public final class OsuSoundEngine {
                 return s;
             }
         }
+        for (int i = 0; i < sourcePool.length; i++) {
+            int s = sourcePool[sourceCursor];
+            sourceCursor = (sourceCursor + 1) % sourcePool.length;
+            if (s != activeCustomSource || !isActiveCustomSourcePlaying()) {
+                return s;
+            }
+        }
         int s = sourcePool[sourceCursor];
         sourceCursor = (sourceCursor + 1) % sourcePool.length;
         return s;
@@ -409,6 +437,7 @@ public final class OsuSoundEngine {
         AL_BUFFERS.clear();
         CUSTOM_AL_BUFFERS.clear();
         CUSTOM_BOOSTED_AL_BUFFERS.clear();
+        activeCustomSource = 0;
         sourcePool = new int[SOURCE_POOL_SIZE];
         for (int i = 0; i < SOURCE_POOL_SIZE; i++) {
             int src = AL10.alGenSources();

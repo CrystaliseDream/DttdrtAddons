@@ -46,6 +46,7 @@ public class SifengSoundFeature implements Feature {
 
     private static final String RARE_DROP_ASSET_DIR = "assets/dttdrtaddons/sounds/sifeng/rare_drop";
     private static final String[] RARE_DROP_FALLBACK_SAMPLES = new String[]{
+            "/" + RARE_DROP_ASSET_DIR + "/iceiceice.ogg",
             "/" + RARE_DROP_ASSET_DIR + "/nailonglaugh.ogg"
     };
 
@@ -61,6 +62,12 @@ public class SifengSoundFeature implements Feature {
     // Case-sensitive tier prefix to match Hypixel SkyBlock drop banners cleanly
     private static final Pattern RARE_DROP_PATTERN = Pattern.compile(
             "^(?:RARE|VERY RARE|CRAZY RARE|INSANE)\\s+DROP!\\s+\\S.*$"
+    );
+
+    // Anchored JACKPOT double-drop notification (Archfiend Helmet / Dice)
+    private static final Pattern JACKPOT_PATTERN = Pattern.compile(
+            "^JACKPOT!\\s+You just DOUBLED(?:\\s+.*)?$",
+            Pattern.CASE_INSENSITIVE
     );
 
     private static final SoundBank DELETE_BANK = new SoundBank(DELETE_ASSET_DIR, DELETE_FALLBACK_SAMPLES);
@@ -122,7 +129,8 @@ public class SifengSoundFeature implements Feature {
             return;
         }
 
-        if (cfg.sifengRareDropSoundEnabled && RARE_DROP_PATTERN.matcher(clean).matches()) {
+        if (cfg.sifengRareDropSoundEnabled
+                && (RARE_DROP_PATTERN.matcher(clean).matches() || JACKPOT_PATTERN.matcher(clean).matches())) {
             playFromBank(RARE_DROP_BANK, cfg.archfiendLaughVolume);
         }
     }
@@ -131,7 +139,7 @@ public class SifengSoundFeature implements Feature {
         int volPct = Math.max(0, Math.min(500, volumePercent));
         // 50% slider equals 1.0x native file volume; 500% equals 10.0x software PCM boost
         float linearGain = volPct / 50.0f;
-        if (linearGain <= 0.005f) return;
+        if (linearGain <= 0.005f || OsuSoundEngine.isCustomSamplePlaying()) return;
 
         String sample = bank.pickNext();
         if (sample != null) {

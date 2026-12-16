@@ -14,6 +14,9 @@ import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -30,7 +33,9 @@ public class ItemDatabase {
             .build();
 
     private static final Map<String, SkyblockItem> ITEMS_BY_ID = new ConcurrentHashMap<>();
+    private static final Map<String, List<SkyblockItem>> ITEMS_BY_NORM_NAME = new ConcurrentHashMap<>();
     private static final Map<String, String> ABBREVIATIONS = new HashMap<>();
+    private static final Pattern ENCH_LEVEL_PATTERN = Pattern.compile("^(.+?)\\s+(I|II|III|IV|V|VI|VII|VIII|IX|X|[1-9]|10)$", Pattern.CASE_INSENSITIVE);
     private static volatile boolean catalogSynced = false;
 
     static {
@@ -89,14 +94,14 @@ public class ItemDatabase {
 
         HttpRequest itemsReq = HttpRequest.newBuilder()
                 .uri(URI.create(HYPIXEL_ITEMS_URL))
-                .header("User-Agent", "DttdrtAddons/1.2.0")
+                .header("User-Agent", "DttdrtAddons/1.2.1")
                 .timeout(Duration.ofSeconds(30))
                 .GET()
                 .build();
 
         HttpRequest bzReq = HttpRequest.newBuilder()
                 .uri(URI.create(HYPIXEL_BAZAAR_URL))
-                .header("User-Agent", "DttdrtAddons/1.2.0")
+                .header("User-Agent", "DttdrtAddons/1.2.1")
                 .timeout(Duration.ofSeconds(30))
                 .GET()
                 .build();
@@ -122,7 +127,7 @@ public class ItemDatabase {
 
         HttpRequest coflReq = HttpRequest.newBuilder()
                 .uri(URI.create(COFL_ITEMS_URL))
-                .header("User-Agent", "DttdrtAddons/1.2.0")
+                .header("User-Agent", "DttdrtAddons/1.2.1")
                 .timeout(Duration.ofSeconds(30))
                 .GET()
                 .build();
@@ -159,8 +164,9 @@ public class ItemDatabase {
                                 }
                             }
                             boolean isBz = bzIds.contains(id);
+                            boolean soulbound = obj.has("soulbound") && !obj.get("soulbound").isJsonNull();
 
-                            register(new SkyblockItem(id, name, tier, material, category, isBz, skinVal));
+                            register(new SkyblockItem(id, name, tier, material, category, isBz, skinVal, soulbound));
                         }
                     }
                 } catch (Exception e) {
@@ -213,7 +219,8 @@ public class ItemDatabase {
             if (existing != null) {
                 if (!existing.isBazaarEligible()) {
                     register(new SkyblockItem(existing.getId(), existing.getName(), existing.getTier(),
-                            existing.getVanillaMaterial(), existing.getCategory(), true, existing.getSkinValue()));
+                            existing.getVanillaMaterial(), existing.getCategory(), true,
+                            existing.getSkinValue(), existing.isSoulbound()));
                 }
             } else {
                 String readableName = formatBazaarIdToName(bzId);
@@ -250,8 +257,124 @@ public class ItemDatabase {
 
     public static void register(SkyblockItem item) {
         if (item != null && item.getId() != null) {
-            ITEMS_BY_ID.put(item.getId().toUpperCase(), item);
+            String upperId = item.getId().toUpperCase(Locale.ROOT);
+            ITEMS_BY_ID.put(upperId, item);
+            if (item.getName() != null && !item.getName().isEmpty()) {
+                String normName = normalize(stripColorCodes(item.getName()));
+                if (!normName.isEmpty()) {
+                    ITEMS_BY_NORM_NAME.compute(normName, (k, list) -> {
+                        CopyOnWriteArrayList<SkyblockItem> next = list != null
+                                ? new CopyOnWriteArrayList<>(list)
+                                : new CopyOnWriteArrayList<>();
+                        next.removeIf(existing -> existing.getId().equalsIgnoreCase(upperId));
+                        next.add(item);
+                        return next;
+                    });
+                }
+            }
         }
+    }
+
+    /**
+     * Resolves an in-game item display name (e.g. from chat drops) to the best matching SkyblockItem.
+     * Prefers non-soulbound and Bazaar-eligible entries when duplicate names exist, handles enchanted books,
+     * and falls back to UPPER_UNDERSCORE ID matching.
+     */
+    public static SkyblockItem findBestByDisplayName(String rawDisplayName) {
+        if (rawDisplayName == null) return null;
+        String stripped = stripColorCodes(rawDisplayName).trim();
+        if (stripped.isEmpty()) return null;
+
+        String norm = normalize(stripped);
+        if (!norm.isEmpty()) {
+            List<SkyblockItem> exact = ITEMS_BY_NORM_NAME.get(norm);
+            if (exact != null && !exact.isEmpty()) {
+                return pickBestCandidate(exact);
+            }
+        }
+
+        // Enchanted Book handling: "Enchanted Book (Smite VI)" or "Smite VI" or "Ultimate Wise V"
+        String bookCandidate = stripped;
+        if (bookCandidate.length() > 16
+                && bookCandidate.regionMatches(true, 0, "Enchanted Book (", 0, 16)
+                && bookCandidate.endsWith(")")) {
+            bookCandidate = bookCandidate.substring(16, bookCandidate.length() - 1).trim();
+        }
+        Matcher enchMatcher = ENCH_LEVEL_PATTERN.matcher(bookCandidate);
+        if (enchMatcher.matches()) {
+            String enchBase = enchMatcher.group(1).trim().toUpperCase(Locale.ROOT)
+                    .replace("'", "")
+                    .replace("-", "_")
+                    .replaceAll("\\s+", "_")
+                    .replaceAll("[^A-Z0-9_]", "");
+            String levelStr = romanOrArabicToDigits(enchMatcher.group(2).trim());
+            if (!enchBase.isEmpty() && levelStr != null) {
+                SkyblockItem normalBook = ITEMS_BY_ID.get("ENCHANTMENT_" + enchBase + "_" + levelStr);
+                if (normalBook != null) return normalBook;
+                SkyblockItem ultBook = ITEMS_BY_ID.get("ENCHANTMENT_ULTIMATE_" + enchBase + "_" + levelStr);
+                if (ultBook != null) return ultBook;
+            }
+        }
+
+        // Fallback: UPPER_UNDERSCORE direct ID lookup
+        String upperId = stripped.toUpperCase(Locale.ROOT)
+                .replace("'", "")
+                .replace("\u2019", "")
+                .replace("-", "_")
+                .replaceAll("\\s+", "_")
+                .replaceAll("[^A-Z0-9_]", "");
+        if (!upperId.isEmpty()) {
+            return ITEMS_BY_ID.get(upperId);
+        }
+        return null;
+    }
+
+    private static SkyblockItem pickBestCandidate(List<SkyblockItem> candidates) {
+        SkyblockItem best = null;
+        int bestScore = Integer.MIN_VALUE;
+        for (SkyblockItem item : candidates) {
+            int score = 0;
+            if (!item.isSoulbound()) score += 1000;
+            if (item.isBazaarEligible()) score += 200;
+            String id = item.getId().toUpperCase(Locale.ROOT);
+            if (!id.endsWith("_NPC") && !id.contains(":")) score += 50;
+            score -= Math.min(40, id.length());
+            if (best == null || score > bestScore) {
+                best = item;
+                bestScore = score;
+            }
+        }
+        return best;
+    }
+
+    private static String romanOrArabicToDigits(String token) {
+        return switch (token.toUpperCase(Locale.ROOT)) {
+            case "I", "1" -> "1";
+            case "II", "2" -> "2";
+            case "III", "3" -> "3";
+            case "IV", "4" -> "4";
+            case "V", "5" -> "5";
+            case "VI", "6" -> "6";
+            case "VII", "7" -> "7";
+            case "VIII", "8" -> "8";
+            case "IX", "9" -> "9";
+            case "X", "10" -> "10";
+            default -> null;
+        };
+    }
+
+    private static String stripColorCodes(String text) {
+        if (text == null || text.indexOf('\u00A7') < 0) return text == null ? "" : text;
+        StringBuilder sb = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '\u00A7' && i + 1 < text.length()) {
+                i++;
+                continue;
+            }
+            sb.append(c);
+        }
+        return sb.toString();
     }
 
     public static SkyblockItem getItemById(String id) {

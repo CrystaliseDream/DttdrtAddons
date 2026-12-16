@@ -1793,13 +1793,16 @@ public class DttdrtMainScreen extends Screen {
         // Section 5 (Always Last, Below Debug): Toolbox
         // ==========================================
         boolean toolboxMatches = !searching || matchesFilter(
-                "Toolbox", "dttdrtaddons.section.toolbox",
-                "Sifeng", "Sound", "Delete", "Items", "Archfiend", "Helmet", "Laugh", "WOMP",
-                "Rare", "Drop", "Insane", "Crazy", "Volume",
+                "Toolbox", "dttdrtaddons.section.toolbox", "Sifeng", "Sound", "Delete", "Items",
+                "Archfiend", "Helmet", "Laugh", "WOMP", "Rare", "Drop", "Insane", "Crazy",
+                "Jackpot", "Doubled", "Volume", "Profit", "Tracker", "HUD", "Deleted",
                 "dttdrtaddons.toolbox.sifeng_header",
                 "dttdrtaddons.toolbox.delete_items_sound",
                 "dttdrtaddons.toolbox.rare_drop_sound",
-                "dttdrtaddons.toolbox.sifeng_volume");
+                "dttdrtaddons.toolbox.sifeng_volume",
+                "dttdrtaddons.toolbox.archfiend_profit_header",
+                "dttdrtaddons.toolbox.archfiend_profit_hud",
+                "dttdrtaddons.toolbox.archfiend_profit_edit_hud");
         if (toolboxMatches) {
             GuiBatchHelper.beginScope(g);
             sectionStartY[5] = curY - baseOriginY;
@@ -1810,7 +1813,7 @@ public class DttdrtMainScreen extends Screen {
 
             if (matchesFilter("Toolbox", "dttdrtaddons.section.toolbox", "Sifeng", "Sound",
                     "Delete", "Items", "Archfiend", "Helmet", "Laugh", "WOMP",
-                    "Rare", "Drop", "Insane", "Crazy", "Volume",
+                    "Rare", "Drop", "Insane", "Crazy", "Jackpot", "Doubled", "Volume",
                     "dttdrtaddons.toolbox.sifeng_header",
                     "dttdrtaddons.toolbox.delete_items_sound",
                     "dttdrtaddons.toolbox.rare_drop_sound",
@@ -1825,7 +1828,7 @@ public class DttdrtMainScreen extends Screen {
                     curY += ITEM_SPACING_V2;
                 }
                 if (matchesFilter("Toolbox", "dttdrtaddons.section.toolbox", "Sifeng", "Sound",
-                        "Rare", "Drop", "Insane", "Crazy", "dttdrtaddons.toolbox.rare_drop_sound")) {
+                        "Rare", "Drop", "Insane", "Crazy", "Jackpot", "Doubled", "dttdrtaddons.toolbox.rare_drop_sound")) {
                     curY = drawFormCheckBox(g, 5, "sifeng_rare_drop_sound_enabled", x, curY, w,
                             ModLang.tr("dttdrtaddons.toolbox.rare_drop_sound"), 0,
                             cfg.sifengRareDropSoundEnabled, v -> cfg.sifengRareDropSoundEnabled = v, viewTop, viewBottom, mouseX, mouseY, dt);
@@ -1838,6 +1841,33 @@ public class DttdrtMainScreen extends Screen {
                             cfg.archfiendLaughVolume + "%",
                             cfg.archfiendLaughVolume / 500.0, 0.1,
                             cfg.archfiendLaughVolume == 50, viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += 8;
+                }
+            }
+
+            if (matchesFilter("Toolbox", "dttdrtaddons.section.toolbox", "Archfiend", "Helmet",
+                    "Profit", "Tracker", "HUD", "Doubled", "Deleted", "Jackpot", "WOMP",
+                    "dttdrtaddons.toolbox.archfiend_profit_header",
+                    "dttdrtaddons.toolbox.archfiend_profit_hud",
+                    "dttdrtaddons.toolbox.archfiend_profit_edit_hud")) {
+                curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.toolbox.archfiend_profit_header"), viewTop, viewBottom);
+                if (matchesFilter("Toolbox", "dttdrtaddons.section.toolbox", "Archfiend", "Helmet",
+                        "Profit", "Tracker", "HUD", "dttdrtaddons.toolbox.archfiend_profit_hud")) {
+                    curY = drawFormCheckBox(g, 5, "archfiend_profit_hud_enabled", x, curY, w,
+                            ModLang.tr("dttdrtaddons.toolbox.archfiend_profit_hud"), 0,
+                            cfg.archfiendProfitHudEnabled, v -> cfg.archfiendProfitHudEnabled = v, viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Toolbox", "dttdrtaddons.section.toolbox", "Archfiend", "Helmet",
+                        "Profit", "Tracker", "HUD", "dttdrtaddons.toolbox.archfiend_profit_edit_hud")) {
+                    curY = drawSettingsButtonV2(g, 5, x, curY, w, 36,
+                            ModLang.tr("dttdrtaddons.toolbox.archfiend_profit_edit_hud"),
+                            OSU_COLOUR2, viewTop, viewBottom, mouseX, mouseY, () -> {
+                                if (this.minecraft != null) {
+                                    this.minecraft.setScreen(new MiningProfitHudEditScreen(this, MiningProfitHudEditScreen.HudMode.ARCHFIEND));
+                                }
+                            });
+                    curY += 8;
                 }
             }
 

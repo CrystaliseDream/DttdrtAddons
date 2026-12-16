@@ -2,6 +2,7 @@ package com.dttdrt.addons.features.mining;
 
 import com.dttdrt.addons.core.config.ModConfig;
 import com.dttdrt.addons.core.lang.ModLang;
+import com.dttdrt.addons.features.toolbox.ArchfiendProfitFeature;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -20,7 +21,8 @@ public class MiningProfitHudEditScreen extends Screen {
     public enum HudMode {
         MINING,
         SCATHA,
-        NUCLEUS
+        NUCLEUS,
+        ARCHFIEND
     }
 
     private final Screen parent;
@@ -41,6 +43,7 @@ public class MiningProfitHudEditScreen extends Screen {
         super(Component.literal(ModLang.tr(switch (hudMode) {
             case SCATHA -> "dttdrtaddons.editor.scatha_profit.title";
             case NUCLEUS -> "dttdrtaddons.editor.nucleus_profit.title";
+            case ARCHFIEND -> "dttdrtaddons.editor.archfiend_profit.title";
             case MINING -> "dttdrtaddons.editor.mining_profit.title";
         })));
         this.parent = parent;
@@ -51,6 +54,7 @@ public class MiningProfitHudEditScreen extends Screen {
         return switch (hudMode) {
             case SCATHA -> cfg.scathaProfitHudX;
             case NUCLEUS -> cfg.nucleusProfitHudX;
+            case ARCHFIEND -> cfg.archfiendProfitHudX;
             case MINING -> cfg.miningProfitHudX;
         };
     }
@@ -59,6 +63,7 @@ public class MiningProfitHudEditScreen extends Screen {
         return switch (hudMode) {
             case SCATHA -> cfg.scathaProfitHudY;
             case NUCLEUS -> cfg.nucleusProfitHudY;
+            case ARCHFIEND -> cfg.archfiendProfitHudY;
             case MINING -> cfg.miningProfitHudY;
         };
     }
@@ -67,6 +72,7 @@ public class MiningProfitHudEditScreen extends Screen {
         return switch (hudMode) {
             case SCATHA -> cfg.scathaProfitHudScale;
             case NUCLEUS -> cfg.nucleusProfitHudScale;
+            case ARCHFIEND -> cfg.archfiendProfitHudScale;
             case MINING -> cfg.miningProfitHudScale;
         };
     }
@@ -75,6 +81,7 @@ public class MiningProfitHudEditScreen extends Screen {
         return switch (hudMode) {
             case SCATHA -> cfg.scathaProfitPriceMode;
             case NUCLEUS -> cfg.nucleusProfitPriceMode;
+            case ARCHFIEND -> "";
             case MINING -> cfg.miningProfitPriceMode;
         };
     }
@@ -88,6 +95,10 @@ public class MiningProfitHudEditScreen extends Screen {
             }
             case NUCLEUS -> {
                 NucleusProfitFeature f = NucleusProfitFeature.getInstance();
+                if (f != null) return f.getHudBounds(this.minecraft, scale, true);
+            }
+            case ARCHFIEND -> {
+                ArchfiendProfitFeature f = ArchfiendProfitFeature.getInstance();
                 if (f != null) return f.getHudBounds(this.minecraft, scale, true);
             }
             case MINING -> {
@@ -124,6 +135,10 @@ public class MiningProfitHudEditScreen extends Screen {
                     NucleusProfitFeature f = NucleusProfitFeature.getInstance();
                     if (f != null) f.renderHudAt(graphics, this.minecraft, hudX, hudY, hudScale, true);
                 }
+                case ARCHFIEND -> {
+                    ArchfiendProfitFeature f = ArchfiendProfitFeature.getInstance();
+                    if (f != null) f.renderHudAt(graphics, this.minecraft, hudX, hudY, hudScale, true);
+                }
                 case MINING -> {
                     MiningProfitFeature f = MiningProfitFeature.getInstance();
                     if (f != null) f.renderHudAt(graphics, this.minecraft, hudX, hudY, hudScale, true);
@@ -137,11 +152,13 @@ public class MiningProfitHudEditScreen extends Screen {
         graphics.outline(hudX - 2, hudY - 2, hudW + 4, hudH + 4,
                 (dragging || hovered) ? 0xFF3898EC : 0xFF8A92A0);
 
-        String info = ModLang.tr(switch (hudMode) {
-            case SCATHA -> "dttdrtaddons.editor.scatha_profit.info";
-            case NUCLEUS -> "dttdrtaddons.editor.nucleus_profit.info";
-            case MINING -> "dttdrtaddons.editor.mining_profit.info";
-        }, hudX, hudY, hudScale, MiningProfitFeature.getModeDisplayName(getPriceMode(cfg)));
+        String info = (hudMode == HudMode.ARCHFIEND)
+                ? ModLang.tr("dttdrtaddons.editor.archfiend_profit.info", hudX, hudY, hudScale)
+                : ModLang.tr(switch (hudMode) {
+                    case SCATHA -> "dttdrtaddons.editor.scatha_profit.info";
+                    case NUCLEUS -> "dttdrtaddons.editor.nucleus_profit.info";
+                    default -> "dttdrtaddons.editor.mining_profit.info";
+                }, hudX, hudY, hudScale, MiningProfitFeature.getModeDisplayName(getPriceMode(cfg)));
         String hint = ModLang.tr("dttdrtaddons.editor.mining_profit.hint");
 
         int bannerW = Math.max(this.font.width(info), this.font.width(hint)) + 24;
@@ -157,12 +174,19 @@ public class MiningProfitHudEditScreen extends Screen {
         graphics.centeredText(this.font, hint, this.width / 2, bannerY + 19, 0xFF8A92A0);
 
         int btnY = this.height - 30;
-        int modeX = this.width / 2 - 140;
-        int resetX = this.width / 2 - 36;
-        int doneX = this.width / 2 + 54;
-        drawBtn(graphics, modeX, btnY, 96, 20, ModLang.tr("dttdrtaddons.editor.mining_profit.cycle_mode"), mouseX, mouseY, false);
-        drawBtn(graphics, resetX, btnY, 82, 20, ModLang.tr("dttdrtaddons.common.reset"), mouseX, mouseY, false);
-        drawBtn(graphics, doneX, btnY, 82, 20, ModLang.tr("dttdrtaddons.common.done"), mouseX, mouseY, true);
+        if (hudMode == HudMode.ARCHFIEND) {
+            int resetX = this.width / 2 - 86;
+            int doneX = this.width / 2 + 4;
+            drawBtn(graphics, resetX, btnY, 82, 20, ModLang.tr("dttdrtaddons.common.reset"), mouseX, mouseY, false);
+            drawBtn(graphics, doneX, btnY, 82, 20, ModLang.tr("dttdrtaddons.common.done"), mouseX, mouseY, true);
+        } else {
+            int modeX = this.width / 2 - 140;
+            int resetX = this.width / 2 - 36;
+            int doneX = this.width / 2 + 54;
+            drawBtn(graphics, modeX, btnY, 96, 20, ModLang.tr("dttdrtaddons.editor.mining_profit.cycle_mode"), mouseX, mouseY, false);
+            drawBtn(graphics, resetX, btnY, 82, 20, ModLang.tr("dttdrtaddons.common.reset"), mouseX, mouseY, false);
+            drawBtn(graphics, doneX, btnY, 82, 20, ModLang.tr("dttdrtaddons.common.done"), mouseX, mouseY, true);
+        }
     }
 
     private void drawBtn(GuiGraphicsExtractor g, int x, int y, int w, int h, String label, int mx, int my, boolean primary) {
@@ -186,25 +210,39 @@ public class MiningProfitHudEditScreen extends Screen {
         double my = click.y();
 
         int btnY = this.height - 30;
-        int modeX = this.width / 2 - 140;
-        int resetX = this.width / 2 - 36;
-        int doneX = this.width / 2 + 54;
-
-        if (isInside(mx, my, modeX, btnY, 96, 20)) {
-            switch (hudMode) {
-                case SCATHA -> ScathaProfitFeature.cyclePriceMode();
-                case NUCLEUS -> NucleusProfitFeature.cyclePriceMode();
-                case MINING -> MiningProfitFeature.cyclePriceMode();
+        if (hudMode == HudMode.ARCHFIEND) {
+            int resetX = this.width / 2 - 86;
+            int doneX = this.width / 2 + 4;
+            if (isInside(mx, my, resetX, btnY, 82, 20)) {
+                resetDefaults();
+                return true;
             }
-            return true;
-        }
-        if (isInside(mx, my, resetX, btnY, 82, 20)) {
-            resetDefaults();
-            return true;
-        }
-        if (isInside(mx, my, doneX, btnY, 82, 20)) {
-            onClose();
-            return true;
+            if (isInside(mx, my, doneX, btnY, 82, 20)) {
+                onClose();
+                return true;
+            }
+        } else {
+            int modeX = this.width / 2 - 140;
+            int resetX = this.width / 2 - 36;
+            int doneX = this.width / 2 + 54;
+
+            if (isInside(mx, my, modeX, btnY, 96, 20)) {
+                switch (hudMode) {
+                    case SCATHA -> ScathaProfitFeature.cyclePriceMode();
+                    case NUCLEUS -> NucleusProfitFeature.cyclePriceMode();
+                    case MINING -> MiningProfitFeature.cyclePriceMode();
+                    default -> {}
+                }
+                return true;
+            }
+            if (isInside(mx, my, resetX, btnY, 82, 20)) {
+                resetDefaults();
+                return true;
+            }
+            if (isInside(mx, my, doneX, btnY, 82, 20)) {
+                onClose();
+                return true;
+            }
         }
 
         ModConfig cfg = ModConfig.getInstance();
@@ -265,6 +303,10 @@ public class MiningProfitHudEditScreen extends Screen {
                 cfg.nucleusProfitHudX = nx;
                 cfg.nucleusProfitHudY = ny;
             }
+            case ARCHFIEND -> {
+                cfg.archfiendProfitHudX = nx;
+                cfg.archfiendProfitHudY = ny;
+            }
             case MINING -> {
                 cfg.miningProfitHudX = nx;
                 cfg.miningProfitHudY = ny;
@@ -281,6 +323,7 @@ public class MiningProfitHudEditScreen extends Screen {
         switch (hudMode) {
             case SCATHA -> cfg.scathaProfitHudScale = next;
             case NUCLEUS -> cfg.nucleusProfitHudScale = next;
+            case ARCHFIEND -> cfg.archfiendProfitHudScale = next;
             case MINING -> cfg.miningProfitHudScale = next;
         }
         ModConfig.save();
@@ -308,6 +351,11 @@ public class MiningProfitHudEditScreen extends Screen {
                 cfg.nucleusProfitHudX = 12;
                 cfg.nucleusProfitHudY = 380;
                 cfg.nucleusProfitHudScale = 1.0f;
+            }
+            case ARCHFIEND -> {
+                cfg.archfiendProfitHudX = 12;
+                cfg.archfiendProfitHudY = 140;
+                cfg.archfiendProfitHudScale = 1.0f;
             }
             case MINING -> {
                 cfg.miningProfitHudX = 12;

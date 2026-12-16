@@ -26,6 +26,7 @@ import com.dttdrt.addons.features.mining.profit.ProfitDataStore;
 import com.dttdrt.addons.features.nametag.NametagFeature;
 import com.dttdrt.addons.features.party.PartyVoteFeature;
 import com.dttdrt.addons.features.storage.StorageData;
+import com.dttdrt.addons.features.toolbox.ArchfiendProfitFeature;
 import com.dttdrt.addons.features.toolbox.SifengSoundFeature;
 import com.dttdrt.addons.gui.DttdrtMainScreen;
 import com.dttdrt.addons.render.chroma.ChromaRenderPipelines;
@@ -134,6 +135,7 @@ public class DttdrtAddons implements ClientModInitializer {
         FeatureManager.register(new MuteGhastSoundsFeature());
         FeatureManager.register(new T5WolfSolverFeature());
         FeatureManager.register(new SifengSoundFeature());
+        FeatureManager.register(new ArchfiendProfitFeature());
 
         // 4. Register client commands (/da, /daapply, /daretry) - always available even when unauthorized
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
@@ -260,6 +262,7 @@ public class DttdrtAddons implements ClientModInitializer {
             ModConfig.save();
             StorageData.saveIfLoadedSync();
             ProfitDataStore.getInstance().saveSync();
+            ArchfiendProfitFeature.saveSync();
             UpdateChecker.launchStagedUpdateIfReady();
         }));
     }

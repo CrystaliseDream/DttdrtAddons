@@ -11,6 +11,7 @@ import com.dttdrt.addons.features.mining.NucleusProfitFeature;
 import com.dttdrt.addons.features.mining.ScathaProfitFeature;
 import com.dttdrt.addons.features.party.PartyVoteFeature;
 import com.dttdrt.addons.features.storage.StorageOverlayManager;
+import com.dttdrt.addons.features.toolbox.ArchfiendProfitFeature;
 import com.dttdrt.addons.features.toolbox.SifengSoundFeature;
 import com.dttdrt.addons.gui.DttdrtMainScreen;
 import net.minecraft.client.Minecraft;
@@ -109,6 +110,7 @@ public class ClientPacketListenerMixin {
         NucleusProfitFeature.onChatComponent(packet.content());
         T5WolfSolverFeature.onChatMessage(msg, false);
         SifengSoundFeature.onChatMessage(msg);
+        ArchfiendProfitFeature.onChatComponent(packet.content());
     }
 
     @Inject(method = "handleSoundEvent", at = @At("RETURN"))
