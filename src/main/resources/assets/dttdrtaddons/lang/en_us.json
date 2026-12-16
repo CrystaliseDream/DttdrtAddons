@@ -276,5 +276,13 @@
   "dttdrtaddons.toolbox.sifeng_header": "Sifeng Sound",
   "dttdrtaddons.toolbox.delete_items_sound": "Delete Items Sound",
   "dttdrtaddons.toolbox.rare_drop_sound": "Rare Drop Sound",
-  "dttdrtaddons.toolbox.sifeng_volume": "Sound Volume"
+  "dttdrtaddons.toolbox.sifeng_volume": "Sound Volume",
+  "dttdrtaddons.toolbox.archfiend_profit_header": "Archfiend Profit Tracker",
+  "dttdrtaddons.toolbox.archfiend_profit_hud": "Show Archfiend Profit HUD",
+  "dttdrtaddons.toolbox.archfiend_profit_edit_hud": "Edit HUD Position",
+  "dttdrtaddons.hud.archfiend_profit.title": "Archfiend Profit",
+  "dttdrtaddons.hud.archfiend_profit.no_gains": "No gains yet",
+  "dttdrtaddons.hud.archfiend_profit.no_losses": "No losses yet",
+  "dttdrtaddons.editor.archfiend_profit.title": "Archfiend Profit HUD Editor",
+  "dttdrtaddons.editor.archfiend_profit.info": "Archfiend Profit Editor | X: %d  Y: %d  Scale: %.2fx"
 }

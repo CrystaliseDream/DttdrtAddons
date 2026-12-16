@@ -23,6 +23,8 @@ import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -48,6 +50,13 @@ public class CoflnetAhApi {
 
     private static final Map<String, Long> RECENTLY_ENDED_UUIDS = new ConcurrentHashMap<>();
     private static volatile long lastEndedFetchTime = 0L;
+    private static volatile Map<String, Double> cachedMoulberryBins = Collections.emptyMap();
+    private static volatile long moulberryCacheTimeMs = 0L;
+    private static final long MOULBERRY_CACHE_TTL_MS = 60_000L;
+    private static final long COFL_BIN_CACHE_TTL_MS = 300_000L;
+    private static final Map<String, CoflBinCacheEntry> COFL_SINGLE_BIN_CACHE = new ConcurrentHashMap<>();
+
+    private record CoflBinCacheEntry(double price, long fetchedAtMs) {}
 
     public static CompletableFuture<List<AhItemListing>> getLowestBinsAsync(String itemId) {
         return getLowestBinsAsync(itemId, 7, false);
@@ -136,7 +145,7 @@ public class CoflnetAhApi {
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(url))
-                .header("User-Agent", "DttdrtAddons/1.2.0")
+                .header("User-Agent", "DttdrtAddons/1.2.1")
                 .header("Accept", "application/json")
                 .header("Accept-Encoding", "gzip")
                 .timeout(Duration.ofSeconds(10))
@@ -188,7 +197,7 @@ public class CoflnetAhApi {
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(url))
-                .header("User-Agent", "DttdrtAddons/1.2.0")
+                .header("User-Agent", "DttdrtAddons/1.2.1")
                 .header("Accept", "application/json")
                 .header("Accept-Encoding", "gzip")
                 .timeout(Duration.ofSeconds(10))
@@ -284,7 +293,7 @@ public class CoflnetAhApi {
 
         HttpRequest req = HttpRequest.newBuilder()
                 .uri(URI.create(HYPIXEL_ENDED_URL))
-                .header("User-Agent", "DttdrtAddons/1.2.0")
+                .header("User-Agent", "DttdrtAddons/1.2.1")
                 .header("Accept", "application/json")
                 .header("Accept-Encoding", "gzip")
                 .timeout(Duration.ofSeconds(8))
@@ -442,7 +451,7 @@ public class CoflnetAhApi {
                         url,
                         "GET",
                         null,
-                        Map.of("User-Agent", "DttdrtAddons/1.2.0", "Accept", "application/json"),
+                        Map.of("User-Agent", "DttdrtAddons/1.2.1", "Accept", "application/json"),
                         10
                 );
                 if (resp.statusCode() != 200 || resp.body().isEmpty()) {
@@ -480,7 +489,7 @@ public class CoflnetAhApi {
                         url,
                         "GET",
                         null,
-                        Map.of("User-Agent", "DttdrtAddons/1.2.0", "Accept", "application/json"),
+                        Map.of("User-Agent", "DttdrtAddons/1.2.1", "Accept", "application/json"),
                         10
                 );
                 if (resp.statusCode() != 200 || resp.body().isEmpty()) {
@@ -545,7 +554,7 @@ public class CoflnetAhApi {
                     filterUrl,
                     "GET",
                     null,
-                    Map.of("User-Agent", "DttdrtAddons/1.2.0", "Accept", "application/json"),
+                    Map.of("User-Agent", "DttdrtAddons/1.2.1", "Accept", "application/json"),
                     10
             );
             if (resp.statusCode() == 200 && !resp.body().isEmpty()) {
@@ -563,7 +572,7 @@ public class CoflnetAhApi {
                     url,
                     "GET",
                     null,
-                    Map.of("User-Agent", "DttdrtAddons/1.2.0", "Accept", "application/json"),
+                    Map.of("User-Agent", "DttdrtAddons/1.2.1", "Accept", "application/json"),
                     10
             );
             if (resp.statusCode() != 200 || resp.body().isEmpty()) {
@@ -599,13 +608,108 @@ public class CoflnetAhApi {
         return best;
     }
 
+    /**
+     * Batch-fetches Lowest BIN prices for arbitrary SkyBlock item IDs using a 60s cached
+     * Moulberry lowestbin.json snapshot, falling back to Coflnet active BIN (5m cache, max 6 per batch)
+     * for items missing from Moulberry.
+     */
+    public static CompletableFuture<Map<String, Double>> getLowestBinBatchAsync(Collection<String> itemIds) {
+        if (itemIds == null || itemIds.isEmpty()) {
+            return CompletableFuture.completedFuture(Collections.emptyMap());
+        }
+        List<String> keys = new ArrayList<>();
+        for (String id : itemIds) {
+            if (id != null && !id.isEmpty()) {
+                keys.add(id.toUpperCase(Locale.ROOT));
+            }
+        }
+        if (keys.isEmpty()) {
+            return CompletableFuture.completedFuture(Collections.emptyMap());
+        }
+        return CompletableFuture.supplyAsync(() -> {
+            Map<String, Double> out = new ConcurrentHashMap<>();
+            Map<String, Double> mbMap = getCachedMoulberryBins();
+            long now = System.currentTimeMillis();
+            int coflQueries = 0;
+
+            for (String key : keys) {
+                Double mbPrice = mbMap.get(key);
+                if (mbPrice != null && mbPrice > 0.0) {
+                    out.put(key, mbPrice);
+                    continue;
+                }
+                if (key.contains(";")) continue;
+
+                CoflBinCacheEntry cached = COFL_SINGLE_BIN_CACHE.get(key);
+                if (cached != null && (now - cached.fetchedAtMs()) < COFL_BIN_CACHE_TTL_MS) {
+                    if (cached.price() > 0.0) {
+                        out.put(key, cached.price());
+                    }
+                    continue;
+                }
+
+                if (coflQueries < 6) {
+                    coflQueries++;
+                    double coflMin = fetchFirstPageMinBinFromCoflnet(key);
+                    COFL_SINGLE_BIN_CACHE.put(key, new CoflBinCacheEntry(coflMin, now));
+                    if (coflMin > 0.0) {
+                        out.put(key, coflMin);
+                    }
+                }
+            }
+            return out;
+        });
+    }
+
+    private static Map<String, Double> getCachedMoulberryBins() {
+        long now = System.currentTimeMillis();
+        Map<String, Double> current = cachedMoulberryBins;
+        if (!current.isEmpty() && (now - moulberryCacheTimeMs) < MOULBERRY_CACHE_TTL_MS) {
+            return current;
+        }
+        synchronized (CoflnetAhApi.class) {
+            now = System.currentTimeMillis();
+            if (!cachedMoulberryBins.isEmpty() && (now - moulberryCacheTimeMs) < MOULBERRY_CACHE_TTL_MS) {
+                return cachedMoulberryBins;
+            }
+            try {
+                HttpResult mb = HttpTransportHelper.send(
+                        "https://moulberry.codes/lowestbin.json",
+                        "GET",
+                        null,
+                        Map.of("User-Agent", "DttdrtAddons/1.2.1", "Accept", "application/json"),
+                        10
+                );
+                if (mb.statusCode() == 200 && !mb.body().isEmpty()) {
+                    JsonObject root = JsonParser.parseString(mb.body()).getAsJsonObject();
+                    Map<String, Double> fresh = new ConcurrentHashMap<>(root.size());
+                    for (Map.Entry<String, JsonElement> entry : root.entrySet()) {
+                        if (entry.getValue() != null && entry.getValue().isJsonPrimitive()) {
+                            try {
+                                double val = entry.getValue().getAsDouble();
+                                if (val > 0.0) {
+                                    fresh.put(entry.getKey().toUpperCase(Locale.ROOT), val);
+                                }
+                            } catch (Exception ignored) {}
+                        }
+                    }
+                    if (!fresh.isEmpty()) {
+                        cachedMoulberryBins = fresh;
+                        moulberryCacheTimeMs = System.currentTimeMillis();
+                    }
+                }
+            } catch (Throwable ignored) {}
+            return cachedMoulberryBins;
+        }
+    }
+
     private static void fillFromMoulberryLowestBins(List<String> keys, Map<String, Double> out) {
         try {
             HttpResult mb = HttpTransportHelper.send(
                     "https://moulberry.codes/lowestbin.json",
                     "GET",
                     null,
-                    Map.of("User-Agent", "DttdrtAddons/1.2.0", "Accept", "application/json"),
+                    Map.of("User-Agent", "DttdrtAddons/1.2.1", "Accept", "application/json"),
                     10
             );
             if (mb.statusCode() == 200 && !mb.body().isEmpty()) {
