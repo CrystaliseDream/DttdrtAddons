@@ -66,12 +66,13 @@ public final class UpdateChecker {
     private static final Pattern EXPANDED_ASSET_HREF_PATTERN = Pattern.compile("href=\"([^\"]*/releases/download/[^\"]+\\.jar)\"", Pattern.CASE_INSENSITIVE);
 
     private static final AtomicBoolean STARTED = new AtomicBoolean(false);
+    private static final AtomicBoolean MANUAL_CHECKING = new AtomicBoolean(false);
     private static final AtomicBoolean CHAT_NOTIFIED = new AtomicBoolean(false);
     private static final AtomicBoolean UPDATER_LAUNCHED = new AtomicBoolean(false);
 
     private static volatile boolean updateAvailable = false;
     private static volatile boolean stagedUpdateReady = false;
-    private static volatile String currentVersion = "1.2.1";
+    private static volatile String currentVersion = "1.2.2";
     private static volatile String latestVersion = "";
     private static volatile String latestPageUrl = REPO_URL;
     private static volatile Path stagedOldJar = null;
@@ -128,6 +129,57 @@ public final class UpdateChecker {
         return stagedUpdateReady;
     }
 
+    public static void checkManualAsync() {
+        if (!MANUAL_CHECKING.compareAndSet(false, true)) {
+            return;
+        }
+        currentVersion = resolveCurrentModVersion();
+        final String mcVersion = resolveCurrentMcVersion();
+
+        CompletableFuture.runAsync(() -> {
+            try {
+                acquireInstanceLease();
+                cleanupUpdateTempFiles();
+                ReleaseInfo remote = fetchLatestRemoteVersion(mcVersion);
+                if (remote != null && remote.version() != null && !remote.version().isEmpty()) {
+                    if (compareVersions(remote.version(), currentVersion) > 0) {
+                        latestVersion = remote.version();
+                        latestPageUrl = (remote.url() != null && !remote.url().isBlank()) ? remote.url() : REPO_URL;
+                        ModLogManager.info("Update", "Manual check found new version: " + latestVersion
+                                + " (current=" + currentVersion + ", mc=" + mcVersion + ")");
+
+                        if (!stagedUpdateReady && ModConfig.getInstance().autoUpdateEnabled && remote.matchingAsset() != null) {
+                            tryStageUpdate(remote);
+                        }
+                        updateAvailable = true;
+                        CHAT_NOTIFIED.set(true);
+                        Component msg = buildUpdateAvailableComponent();
+                        Minecraft mc = Minecraft.getInstance();
+                        mc.execute(() -> NotificationUtils.sendClientChatMessage(msg));
+                    } else {
+                        ModLogManager.info("Update", "Manual check: up to date (current=" + currentVersion
+                                + ", remote=" + remote.version() + ", mc=" + mcVersion + ")");
+                        Minecraft mc = Minecraft.getInstance();
+                        mc.execute(() -> NotificationUtils.sendClientChatMessage(
+                                Component.literal(ModLang.tr("dttdrtaddons.update.up_to_date", currentVersion))));
+                    }
+                } else {
+                    ModLogManager.info("Update", "Manual check: failed to resolve remote version.");
+                    Minecraft mc = Minecraft.getInstance();
+                    mc.execute(() -> NotificationUtils.sendClientChatMessage(
+                            Component.literal(ModLang.tr("dttdrtaddons.update.check_failed"))));
+                }
+            } catch (Throwable t) {
+                ModLogManager.info("Update", "Manual update check failed: " + t.getMessage());
+                Minecraft mc = Minecraft.getInstance();
+                mc.execute(() -> NotificationUtils.sendClientChatMessage(
+                        Component.literal(ModLang.tr("dttdrtaddons.update.check_failed"))));
+            } finally {
+                MANUAL_CHECKING.set(false);
+            }
+        });
+    }
+
     public static void tickNotifyIfReady(Minecraft mc) {
         if (CHAT_NOTIFIED.get()) {
             return;
@@ -138,29 +190,32 @@ public final class UpdateChecker {
         }
         inWorldTicks++;
         if (updateAvailable && inWorldTicks >= 40 && CHAT_NOTIFIED.compareAndSet(false, true)) {
-            String url = (latestPageUrl != null && !latestPageUrl.isBlank()) ? latestPageUrl : REPO_URL;
-            URI parsedUri;
-            try {
-                parsedUri = URI.create(url);
-            } catch (Exception ignored) {
-                url = REPO_URL;
-                parsedUri = URI.create(REPO_URL);
-            }
-            final URI targetUri = parsedUri;
-            final String displayUrl = url;
-
-            String headlineKey = stagedUpdateReady ? "dttdrtaddons.update.ready_on_exit" : "dttdrtaddons.update.available";
-            MutableComponent msg = Component.literal(ModLang.tr(headlineKey, latestVersion, currentVersion))
-                    .append(Component.literal(" "))
-                    .append(Component.literal(ModLang.tr("dttdrtaddons.update.open_github"))
-                            .withStyle(style -> style
-                                    .withColor(ChatFormatting.AQUA)
-                                    .withUnderlined(true)
-                                    .withClickEvent(new ClickEvent.OpenUrl(targetUri))
-                                    .withHoverEvent(new HoverEvent.ShowText(
-                                            Component.literal(ModLang.tr("dttdrtaddons.update.hover", displayUrl))))));
-            NotificationUtils.sendClientChatMessage(msg);
+            NotificationUtils.sendClientChatMessage(buildUpdateAvailableComponent());
         }
+    }
+
+    private static Component buildUpdateAvailableComponent() {
+        String url = (latestPageUrl != null && !latestPageUrl.isBlank()) ? latestPageUrl : REPO_URL;
+        URI parsedUri;
+        try {
+            parsedUri = URI.create(url);
+        } catch (Exception ignored) {
+            url = REPO_URL;
+            parsedUri = URI.create(REPO_URL);
+        }
+        final URI targetUri = parsedUri;
+        final String displayUrl = url;
+
+        String headlineKey = stagedUpdateReady ? "dttdrtaddons.update.ready_on_exit" : "dttdrtaddons.update.available";
+        return Component.literal(ModLang.tr(headlineKey, latestVersion, currentVersion))
+                .append(Component.literal(" "))
+                .append(Component.literal(ModLang.tr("dttdrtaddons.update.open_github"))
+                        .withStyle(style -> style
+                                .withColor(ChatFormatting.AQUA)
+                                .withUnderlined(true)
+                                .withClickEvent(new ClickEvent.OpenUrl(targetUri))
+                                .withHoverEvent(new HoverEvent.ShowText(
+                                        Component.literal(ModLang.tr("dttdrtaddons.update.hover", displayUrl))))));
     }
 
     /**
@@ -512,9 +567,9 @@ public final class UpdateChecker {
             return FabricLoader.getInstance()
                     .getModContainer(DttdrtAddons.MOD_ID)
                     .map(c -> c.getMetadata().getVersion().getFriendlyString())
-                    .orElse("1.2.1");
+                    .orElse("1.2.2");
         } catch (Throwable ignored) {
-            return "1.2.1";
+            return "1.2.2";
         }
     }
 

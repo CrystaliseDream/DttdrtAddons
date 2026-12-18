@@ -8,10 +8,10 @@
 
 - **Mod 根目录**：`C:\Users\Mint\Desktop\Workspace\AccarcAddons`
 - **父工作区**：`C:\Users\Mint\Desktop\Workspace`（同级目录放置了参考 Mod 源码，如 `Feesh-develop`、`Firmament-mc-26.1`、`SkyHanni-9.0.0` 等，可直接读取参考）
-- **Mod 基本信息**：`DttdrtAddons`（`id: dttdrtaddons`，包名 `com.dttdrt.addons`，游戏内前缀 `DA`，当前版本 `1.2.1`）
+- **Mod 基本信息**：`DttdrtAddons`（`id: dttdrtaddons`，包名 `com.dttdrt.addons`，游戏内前缀 `DA`，当前版本 `1.2.2`）
 - **当前支持版本与编译脚本**（**已移除 `26.1.2` 适配**，仅维护 `26.2` 与 `26.3`，均在 `AccarcAddons` 根目录执行）：
-  - **MC `26.2`（Fabric `0.20.1`）**：`powershell -ExecutionPolicy Bypass -File .\build-26.2.ps1` -> `build/libs/DttdrtAddons-1.2.1-mc26.2.jar`
-  - **MC `26.3`（Fabric `0.20.1`）**：`powershell -ExecutionPolicy Bypass -File .\build-26.3.ps1` -> `build/libs/DttdrtAddons-1.2.1-mc26.3.jar`
+  - **MC `26.2`（Fabric `0.20.1`）**：`powershell -ExecutionPolicy Bypass -File .\build-26.2.ps1` -> `build/libs/DttdrtAddons-1.2.2-mc26.2.jar`
+  - **MC `26.3`（Fabric `0.20.1`）**：`powershell -ExecutionPolicy Bypass -File .\build-26.3.ps1` -> `build/libs/DttdrtAddons-1.2.2-mc26.3.jar`
   - **一键双版本打包**：`.\build.bat`
 
 ---
