@@ -8,10 +8,10 @@
 
 - **Mod 根目录**：`C:\Users\Mint\Desktop\Workspace\AccarcAddons`
 - **父工作区**：`C:\Users\Mint\Desktop\Workspace`（同级目录放置了参考 Mod 源码，如 `Feesh-develop`、`Firmament-mc-26.1`、`SkyHanni-9.0.0` 等，可直接读取参考）
-- **Mod 基本信息**：`DttdrtAddons`（`id: dttdrtaddons`，包名 `com.dttdrt.addons`，游戏内前缀 `DA`，当前版本 `1.2.2`）
+- **Mod 基本信息**：`DttdrtAddons`（`id: dttdrtaddons`，包名 `com.dttdrt.addons`，游戏内前缀 `DA`，当前版本 `1.2.3`）
 - **当前支持版本与编译脚本**（**已移除 `26.1.2` 适配**，仅维护 `26.2` 与 `26.3`，均在 `AccarcAddons` 根目录执行）：
-  - **MC `26.2`（Fabric `0.20.1`）**：`powershell -ExecutionPolicy Bypass -File .\build-26.2.ps1` -> `build/libs/DttdrtAddons-1.2.2-mc26.2.jar`
-  - **MC `26.3`（Fabric `0.20.1`）**：`powershell -ExecutionPolicy Bypass -File .\build-26.3.ps1` -> `build/libs/DttdrtAddons-1.2.2-mc26.3.jar`
+  - **MC `26.2`（Fabric `0.20.1`）**：`powershell -ExecutionPolicy Bypass -File .\build-26.2.ps1` -> `build/libs/DttdrtAddons-1.2.3-mc26.2.jar`
+  - **MC `26.3`（Fabric `0.20.1`）**：`powershell -ExecutionPolicy Bypass -File .\build-26.3.ps1` -> `build/libs/DttdrtAddons-1.2.3-mc26.3.jar`
   - **一键双版本打包**：`.\build.bat`
 
 ---
@@ -27,7 +27,7 @@
   - `src/main/java/com/dttdrt/addons/core/auth/WhitelistManager.java`（启动校验 + 进服 5 秒自动重检）
   - `src/main/java/com/dttdrt/addons/core/net/HttpTransportHelper.java`（直连优先 + Windows 系统 HTTP/SOCKS 代理自动回退）
 - **自动更新**：
-  - `src/main/java/com/dttdrt/addons/core/update/UpdateChecker.java`（GitHub Releases / Atom / `expanded_assets` 检测与校验）
+  - `src/main/java/com/dttdrt/addons/core/update/UpdateChecker.java`（GitHub Releases / Atom / `expanded_assets` 检测与校验，含 `checkManualAsync()` 供 Debug 面板手动触发）
   - `src/main/java/com/dttdrt/addons/core/update/SelfUpdaterMain.java`（通过 `updater-runner.jar` 脱离运行，游戏退出后替换旧 JAR）
 - **日志与本地化**：
   - `src/main/java/com/dttdrt/addons/core/log/ModLogManager.java`（400 条内存环形诊断日志）
@@ -35,13 +35,14 @@
   - `src/main/resources/assets/dttdrtaddons/lang/en_us.json`、`zh_cn.json`
 
 ### B. UI、字体与渲染
-- **主设置与 Market 界面**：`src/main/java/com/dttdrt/addons/gui/DttdrtMainScreen.java`（侧边栏固定顺序：`Market -> Mining -> Combat -> Custom -> Debug -> Toolbox`）
+- **主设置与 Market 界面**：`src/main/java/com/dttdrt/addons/gui/DttdrtMainScreen.java`（侧边栏固定顺序：`Market -> Mining -> Combat -> Custom -> Debug -> Toolbox`；Slider ID `1..13` 已占用，新增请从 `14` 起）
 - **UI 渲染与字体**：`OsuUiRenderer.java`、`TorusFontRenderer.java`、`GuiBatchHelper.java`、`BackgroundTextureManager.java`
 - **Chroma 动态彩虹着色器（`§z`）**：`src/main/java/com/dttdrt/addons/render/chroma/*`、`src/main/java/com/dttdrt/addons/mixin/chroma/*`
 
 ### C. 功能模块（`src/main/java/com/dttdrt/addons/features/` & `api/`）
 - **Market（AH / BZ）**：
-  - `api/CoflnetAhApi.java`（`/api/auctions/active/filter` 实时 BIN + Hypixel `auctions_ended` 已成交过滤）
+  - `api/ItemDatabase.java` & `features/market/model/SkyblockItem.java`（全量物品库同步、Soulbound 标记与 `findBestByDisplayName` 名称/附魔书解析）
+  - `api/CoflnetAhApi.java`（`/api/auctions/active/filter` 实时 BIN、Hypixel `auctions_ended` 已成交过滤、`getLowestBinBatchAsync` 60s Moulberry 缓存）
   - `api/HypixelBazaarApi.java`（Hypixel 官方 BZ 盘口一档最优价 + gzip）
   - `api/PriceHistoryApi.java`（Coflnet 历史曲线，UTC 转本地时区）
   - `features/market/MarketState.java`、`MarketAlertService.java`、`MarketMonitorFeature.java`
@@ -51,6 +52,10 @@
 - **Combat（战斗辅助）**：
   - `features/combat/DamageTrackerFeature.java`（扫描 `ArmorStand` 伤害跳字输出到本地聊天）
   - `features/combat/MuteGhastSoundsFeature.java` + `mixin/SoundManagerMixin.java`（纯客户端屏蔽恶魂叫声）
+  - `features/combat/T5WolfSolverFeature.java`（T5 狼 Slayer 真身高亮、准星引导线、假身隐藏与 `Force Nearest Boss`）
+- **Toolbox（最底部工具箱）**：
+  - `features/toolbox/SifengSoundFeature.java` + `audio/OsuSoundEngine.java`（OGG/WAV 音效库、软件 PCM 放大至 `500%`、单通道防重叠播放）
+  - `features/toolbox/ArchfiendProfitFeature.java`（强制静默统计 Double / Delete、独立核算 Top 10 分段 HUD、`archfiend-profit.json` v2 持久化；复用 `MiningProfitHudEditScreen` `HudMode.ARCHFIEND`）
 - **Custom / Storage / Nametag / FreeCam / Party**：
   - `features/storage/StorageOverlayManager.java`、`StorageData.java`、`VirtualInventory.java`、`StorageOverlayScreen.java`（Ender Chest / Backpack 持久化预览覆盖层）
   - `features/nametag/NametagFeature.java`（`LevelRenderEvents.COLLECT_SUBMITS` 透明立体名牌）
@@ -91,3 +96,5 @@
 3. **排除 `org.lwjgl.glfw.GLFW` 与 `RegistryOps$RegistryInfo`**：`26.3` 已迁移至 SDL3（`lwjgl-sdl`）且移除了 `RegistryOps$RegistryInfo`；输入兼容使用 `InputConstants` + 反射，NBT 序列化统一使用 `access.createSerializationContext(NbtOps.INSTANCE)`。
 4. **排除在 `DttdrtMainScreen` 子控件内使用不配对的嵌套 `enableScissor` / `disableScissor`**：会误关闭外层抽屉面板裁剪区。
 5. **排除用 `Blocks.BLACK_STAINED_GLASS` 等方块常量或改写 `ChestEquipment` 实现颜色/隐藏**：前者在 `26.2`/`26.3` 随 `Blocks.STAINED_GLASS.black()` 变化，后者会破坏披风与第三方披风 Mod。
+6. **排除在公共源码中使用 `ChatFormatting.isColor()` / `ChatFormatting.getColor()`**：MC `26.2` 不存在这两个方法；`§` 颜色码应直接映射十六进制字符 `'0'..'f'`，且 HUD 文本颜色需微调避开 Hypixel 服务器资源包 `modify_vanilla_color.glsl` 的重写（参见 `MiningItemTable.LEGACY_*`）。
+7. **排除依赖 OpenAL `AL_GAIN > 1.0f` 或设置 `AL_MAX_GAIN = 4.0f`**：OpenAL 1.1 将 `AL_MAX_GAIN` 限制在 `[0.0, 1.0]`，超过 100% 的音量增益必须在写入缓冲区前做软件 PCM 放大（参见 `OsuSoundEngine`）。

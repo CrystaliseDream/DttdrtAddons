@@ -70,11 +70,15 @@ public class ArchfiendProfitFeature implements Feature {
 
     private static final Pattern LEADING_TIMESTAMP = Pattern.compile("^\\[\\d{2}:\\d{2}:\\d{2}\\]\\s+");
     private static final Pattern DOUBLE_PATTERN =
-            Pattern.compile("^JACKPOT!\\s+You just DOUBLED\\s+(?:a|an)\\s+(.+?)!?$", Pattern.CASE_INSENSITIVE);
+            Pattern.compile("^JACKPOT!\\s+You just DOUBLED\\s+(?:(?:a|an)\\s+)?(.+?)!?$", Pattern.CASE_INSENSITIVE);
     private static final Pattern DELETE_PATTERN =
-            Pattern.compile("^WOMP WOMP!\\s+You just DELETED\\s+(?:a|an)\\s+(.+?)!?$", Pattern.CASE_INSENSITIVE);
+            Pattern.compile("^WOMP WOMP!\\s+You just DELETED\\s+(?:(?:a|an)\\s+)?(.+?)!?$", Pattern.CASE_INSENSITIVE);
     private static final Pattern QTY_SUFFIX_PATTERN =
             Pattern.compile("^(.+?)\\s+x([0-9][0-9,]*)$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern QTY_PREFIX_PATTERN =
+            Pattern.compile("^([0-9][0-9,]*)x\\s+(.+)$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern LEADING_GLYPH_PATTERN =
+            Pattern.compile("^[^\\p{L}\\p{N}\\[(]+");
 
     private static final long PRICE_REFRESH_INTERVAL_MS = 60_000L;
     private static final long NEW_ITEM_DEBOUNCE_MS = 2_000L;
@@ -253,7 +257,26 @@ public class ArchfiendProfitFeature implements Feature {
                 itemName = parsedName;
                 qty = parseQuantity(qtyMatcher.group(2));
             }
+        } else {
+            Matcher prefixQtyMatcher = QTY_PREFIX_PATTERN.matcher(rawItemPart);
+            if (prefixQtyMatcher.matches()) {
+                String parsedName = prefixQtyMatcher.group(2).trim();
+                if (!parsedName.isEmpty()) {
+                    itemName = parsedName;
+                    qty = parseQuantity(prefixQtyMatcher.group(1));
+                    itemOffsetInBuf += prefixQtyMatcher.start(2);
+                }
+            }
         }
+
+        // Strip decorative leading glyphs (e.g. gemstone icons) while advancing color index
+        Matcher glyphMatcher = LEADING_GLYPH_PATTERN.matcher(itemName);
+        if (glyphMatcher.find()) {
+            int strippedLen = glyphMatcher.end();
+            itemName = itemName.substring(strippedLen).trim();
+            itemOffsetInBuf += strippedLen;
+        }
+        itemName = itemName.replaceAll("\\s+", " ").trim();
         if (itemName.isEmpty()) return;
 
         int resolvedColor = (itemOffsetInBuf >= 0 && itemOffsetInBuf < colorBuf.size())
@@ -781,7 +804,25 @@ public class ArchfiendProfitFeature implements Feature {
                                 if (entry.getKey() == null || entry.getValue() == null) continue;
                                 ItemRecord rec = entry.getValue();
                                 if (rec.displayName == null || rec.displayName.isEmpty()) continue;
-                                RECORDS.put(entry.getKey(), rec);
+                                String cleanedName = LEADING_GLYPH_PATTERN.matcher(rec.displayName)
+                                        .replaceFirst("").replaceAll("\\s+", " ").trim();
+                                if (cleanedName.isEmpty()) continue;
+                                if (!cleanedName.equals(rec.displayName)) {
+                                    rec.displayName = cleanedName;
+                                    dirty = true;
+                                }
+                                String cleanKey = normalizeKey(cleanedName);
+                                ItemRecord existing = RECORDS.get(cleanKey);
+                                if (existing == null) {
+                                    RECORDS.put(cleanKey, rec);
+                                } else {
+                                    existing.doubledCount += rec.doubledCount;
+                                    existing.deletedCount += rec.deletedCount;
+                                    if (existing.colorRgb == 0 || existing.colorRgb == MiningItemTable.LEGACY_WHITE) {
+                                        existing.colorRgb = rec.colorRgb;
+                                    }
+                                    dirty = true;
+                                }
                             }
                             if (!RECORDS.isEmpty()) {
                                 snapshotDirty = true;
