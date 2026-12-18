@@ -36,6 +36,7 @@ public class ItemDatabase {
     private static final Map<String, List<SkyblockItem>> ITEMS_BY_NORM_NAME = new ConcurrentHashMap<>();
     private static final Map<String, String> ABBREVIATIONS = new HashMap<>();
     private static final Pattern ENCH_LEVEL_PATTERN = Pattern.compile("^(.+?)\\s+(I|II|III|IV|V|VI|VII|VIII|IX|X|[1-9]|10)$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern LEADING_GLYPH_PATTERN = Pattern.compile("^[^\\p{L}\\p{N}\\[(]+");
     private static volatile boolean catalogSynced = false;
 
     static {
@@ -94,14 +95,14 @@ public class ItemDatabase {
 
         HttpRequest itemsReq = HttpRequest.newBuilder()
                 .uri(URI.create(HYPIXEL_ITEMS_URL))
-                .header("User-Agent", "DttdrtAddons/1.2.2")
+                .header("User-Agent", "DttdrtAddons/1.2.3")
                 .timeout(Duration.ofSeconds(30))
                 .GET()
                 .build();
 
         HttpRequest bzReq = HttpRequest.newBuilder()
                 .uri(URI.create(HYPIXEL_BAZAAR_URL))
-                .header("User-Agent", "DttdrtAddons/1.2.2")
+                .header("User-Agent", "DttdrtAddons/1.2.3")
                 .timeout(Duration.ofSeconds(30))
                 .GET()
                 .build();
@@ -127,7 +128,7 @@ public class ItemDatabase {
 
         HttpRequest coflReq = HttpRequest.newBuilder()
                 .uri(URI.create(COFL_ITEMS_URL))
-                .header("User-Agent", "DttdrtAddons/1.2.2")
+                .header("User-Agent", "DttdrtAddons/1.2.3")
                 .timeout(Duration.ofSeconds(30))
                 .GET()
                 .build();
@@ -283,6 +284,7 @@ public class ItemDatabase {
     public static SkyblockItem findBestByDisplayName(String rawDisplayName) {
         if (rawDisplayName == null) return null;
         String stripped = stripColorCodes(rawDisplayName).trim();
+        stripped = LEADING_GLYPH_PATTERN.matcher(stripped).replaceFirst("").trim();
         if (stripped.isEmpty()) return null;
 
         String norm = normalize(stripped);
