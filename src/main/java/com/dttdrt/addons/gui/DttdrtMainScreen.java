@@ -1766,7 +1766,8 @@ public class DttdrtMainScreen extends Screen {
         // ==========================================
         boolean debugMatches = !searching || matchesFilter(
                 "Debug", "dttdrtaddons.section.debug", "Log", "Logs", "Copy", "Clipboard", "Error", "FreeCam", "Console", "Diagnostic",
-                "dttdrtaddons.debug.copy_mod_logs", "dttdrtaddons.debug.copy_error_summary", "dttdrtaddons.debug.clear_logs");
+                "Update", "Check", "dttdrtaddons.debug.copy_mod_logs", "dttdrtaddons.debug.copy_error_summary",
+                "dttdrtaddons.debug.clear_logs", "dttdrtaddons.debug.check_updates");
         if (debugMatches) {
             GuiBatchHelper.beginScope(g);
             sectionStartY[4] = curY - baseOriginY;
@@ -1937,13 +1938,18 @@ public class DttdrtMainScreen extends Screen {
         });
         curY += ITEM_SPACING_V2;
 
-        // Action Button Row 2: Clear Logs
-        curY = drawSettingsButtonV2(g, secIdx, x, curY, w, 30, ModLang.tr("dttdrtaddons.debug.clear_logs"), 0xFFB91C1C, viewTop, viewBottom, mouseX, mouseY, () -> {
+        // Action Button Row 2: Clear Logs / Check for Updates
+        drawSettingsButtonV2(g, secIdx, x, curY, halfW, 30, ModLang.tr("dttdrtaddons.debug.clear_logs"), 0xFFB91C1C, viewTop, viewBottom, mouseX, mouseY, () -> {
             ModLogManager.clear();
             debugLogScroll = 0.0;
             debugLogAutoFollow = true;
             debugFeedbackText = ModLang.tr("dttdrtaddons.debug.cleared");
             debugFeedbackUntilMs = System.currentTimeMillis() + 2000L;
+        });
+        curY = drawSettingsButtonV2(g, secIdx, x + halfW + 6, curY, w - halfW - 6, 30, ModLang.tr("dttdrtaddons.debug.check_updates"), OSU_COLOUR2, viewTop, viewBottom, mouseX, mouseY, () -> {
+            debugFeedbackText = ModLang.tr("dttdrtaddons.debug.checking_updates");
+            debugFeedbackUntilMs = System.currentTimeMillis() + 3000L;
+            com.dttdrt.addons.core.update.UpdateChecker.checkManualAsync();
         });
         curY += 8;
 

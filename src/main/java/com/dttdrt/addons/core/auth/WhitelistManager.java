@@ -151,7 +151,7 @@ public class WhitelistManager {
                         reqJson.toString(),
                         Map.of(
                                 "Content-Type", "application/json",
-                                "User-Agent", "DttdrtAddons/1.2.1",
+                                "User-Agent", "DttdrtAddons/1.2.2",
                                 "Cache-Control", "no-cache"
                         ),
                         12
@@ -247,7 +247,7 @@ public class WhitelistManager {
                         reqJson.toString(),
                         Map.of(
                                 "Content-Type", "application/json",
-                                "User-Agent", "DttdrtAddons/1.2.1"
+                                "User-Agent", "DttdrtAddons/1.2.2"
                         ),
                         12
                 );

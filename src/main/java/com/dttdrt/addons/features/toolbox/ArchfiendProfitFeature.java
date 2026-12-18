@@ -13,6 +13,9 @@ import com.dttdrt.addons.features.mining.MiningProfitHudEditScreen;
 import com.dttdrt.addons.features.mining.profit.MiningItemTable;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.google.gson.reflect.TypeToken;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
@@ -61,8 +64,9 @@ public class ArchfiendProfitFeature implements Feature {
             Identifier.fromNamespaceAndPath("dttdrtaddons", "archfiend_profit_hud");
 
     private static final String DATA_FILE_NAME = "archfiend-profit.json";
+    private static final int CURRENT_SCHEMA_VERSION = 2;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final Type STORAGE_TYPE = new TypeToken<Map<String, ItemRecord>>() {}.getType();
+    private static final Type ITEMS_MAP_TYPE = new TypeToken<Map<String, ItemRecord>>() {}.getType();
 
     private static final Pattern LEADING_TIMESTAMP = Pattern.compile("^\\[\\d{2}:\\d{2}:\\d{2}\\]\\s+");
     private static final Pattern DOUBLE_PATTERN =
@@ -101,7 +105,12 @@ public class ArchfiendProfitFeature implements Feature {
         public long deletedCount = 0L;
     }
 
-    private record DisplayRow(String name, int colorRgb, double netCoins) {}
+    private static final class StoragePayload {
+        int schemaVersion = CURRENT_SCHEMA_VERSION;
+        Map<String, ItemRecord> items = new LinkedHashMap<>();
+    }
+
+    private record DisplayRow(String name, int colorRgb, long count, double coins) {}
 
     private record HudSnapshot(List<DisplayRow> topGains, List<DisplayRow> topLosses, double totalNetCoins) {
         static final HudSnapshot EMPTY = new HudSnapshot(Collections.emptyList(), Collections.emptyList(), 0.0);
@@ -451,27 +460,34 @@ public class ArchfiendProfitFeature implements Feature {
                 Double unitPrice = UNIT_PRICES.get(key);
                 if (unitPrice == null || unitPrice <= 0.0) continue;
 
-                long netQty = rec.doubledCount - rec.deletedCount;
-                double netCoins = netQty * unitPrice;
-                if (Math.abs(netCoins) < 0.005) continue;
+                long doubled = Math.max(0L, rec.doubledCount);
+                long deleted = Math.max(0L, rec.deletedCount);
+                if (doubled == 0L && deleted == 0L) continue;
 
-                totalNet += netCoins;
                 int color = rec.colorRgb != 0 ? rec.colorRgb : MiningItemTable.LEGACY_WHITE;
                 if (color == MiningItemTable.LEGACY_WHITE && sb != null) {
                     color = nudgeColorForHud(sb.getTierColor());
                 }
 
-                DisplayRow row = new DisplayRow(rec.displayName, color, netCoins);
-                if (netCoins > 0.0) {
-                    gains.add(row);
-                } else {
-                    losses.add(row);
+                if (doubled > 0L) {
+                    double gainCoins = doubled * unitPrice;
+                    if (gainCoins >= 0.005) {
+                        totalNet += gainCoins;
+                        gains.add(new DisplayRow(rec.displayName, color, doubled, gainCoins));
+                    }
+                }
+                if (deleted > 0L) {
+                    double lossCoins = deleted * unitPrice;
+                    if (lossCoins >= 0.005) {
+                        totalNet -= lossCoins;
+                        losses.add(new DisplayRow(rec.displayName, color, deleted, -lossCoins));
+                    }
                 }
             }
         }
 
-        gains.sort(Comparator.comparingDouble(DisplayRow::netCoins).reversed());
-        losses.sort(Comparator.comparingDouble(DisplayRow::netCoins));
+        gains.sort(Comparator.comparingDouble(DisplayRow::coins).reversed());
+        losses.sort(Comparator.comparingDouble(DisplayRow::coins));
 
         List<DisplayRow> topGains = gains.size() > MAX_SIDE_ROWS
                 ? new ArrayList<>(gains.subList(0, MAX_SIDE_ROWS))
@@ -487,14 +503,14 @@ public class ArchfiendProfitFeature implements Feature {
         if (previewMode && topGains.isEmpty() && topLosses.isEmpty()) {
             return new HudSnapshot(
                     List.of(
-                            new DisplayRow("Great White Shark Tooth", MiningItemTable.LEGACY_GOLD, 1_850_000.0),
-                            new DisplayRow("Coal", MiningItemTable.LEGACY_WHITE, 12_500.0)
+                            new DisplayRow("Great White Shark Tooth", MiningItemTable.LEGACY_GOLD, 2L, 1_850_000.0),
+                            new DisplayRow("Wolf Tooth", MiningItemTable.LEGACY_GREEN, 150L, 75_000.0)
                     ),
                     List.of(
-                            new DisplayRow("Wolf Tooth", MiningItemTable.LEGACY_GREEN, -420_300.0),
-                            new DisplayRow("Enchanted Coal", MiningItemTable.LEGACY_GREEN, -85_000.0)
+                            new DisplayRow("Golden Tooth", MiningItemTable.LEGACY_GREEN, 1L, -420_300.0),
+                            new DisplayRow("Wolf Tooth", MiningItemTable.LEGACY_GREEN, 153L, -76_500.0)
                     ),
-                    1_357_200.0
+                    1_428_200.0
             );
         }
         return computed;
@@ -504,8 +520,11 @@ public class ArchfiendProfitFeature implements Feature {
         HudSnapshot snap = getHudSnapshot(previewMode);
         int gainLines = Math.max(1, snap.topGains().size());
         int lossLines = Math.max(1, snap.topLosses().size());
-        // Header (20px) + top rows + middle divider (6px) + bottom rows + bottom padding (4px)
-        int baseH = 20 + gainLines * HUD_ROW_HEIGHT + 6 + lossLines * HUD_ROW_HEIGHT + 4;
+        // Header (20) + double note (12) + gains + mid divider (6)
+        // + delete note (12) + losses + footer divider (5) + profit row (12) + profit note (12) + bottom pad (4)
+        int baseH = 20 + HUD_ROW_HEIGHT + gainLines * HUD_ROW_HEIGHT + 6
+                + HUD_ROW_HEIGHT + lossLines * HUD_ROW_HEIGHT + 5
+                + HUD_ROW_HEIGHT + HUD_ROW_HEIGHT + 4;
         return new int[]{Math.round(HUD_BASE_WIDTH * scale), Math.round(baseH * scale)};
     }
 
@@ -513,7 +532,9 @@ public class ArchfiendProfitFeature implements Feature {
         HudSnapshot snap = getHudSnapshot(previewMode);
         int gainLines = Math.max(1, snap.topGains().size());
         int lossLines = Math.max(1, snap.topLosses().size());
-        int baseH = 20 + gainLines * HUD_ROW_HEIGHT + 6 + lossLines * HUD_ROW_HEIGHT + 4;
+        int baseH = 20 + HUD_ROW_HEIGHT + gainLines * HUD_ROW_HEIGHT + 6
+                + HUD_ROW_HEIGHT + lossLines * HUD_ROW_HEIGHT + 5
+                + HUD_ROW_HEIGHT + HUD_ROW_HEIGHT + 4;
 
         graphics.pose().pushMatrix();
         graphics.pose().translate((float) x, (float) y);
@@ -522,15 +543,19 @@ public class ArchfiendProfitFeature implements Feature {
         graphics.fill(0, 0, HUD_BASE_WIDTH, baseH, 0xB8101218);
         graphics.outline(0, 0, HUD_BASE_WIDTH, baseH, 0xFF2D3646);
 
-        // Header: title on left, overall net profit on right
+        // Header: title only
         graphics.text(mc.font, ModLang.tr("dttdrtaddons.hud.archfiend_profit.title"), 6, 5, MiningItemTable.LEGACY_GOLD);
-        String netStr = formatSignedCoins(snap.totalNetCoins());
-        int netColor = snap.totalNetCoins() >= 0.0 ? MiningItemTable.LEGACY_GREEN : MiningItemTable.LEGACY_RED;
-        int netW = mc.font.width(netStr);
-        graphics.text(mc.font, netStr, HUD_BASE_WIDTH - netW - 6, 5, netColor);
         graphics.fill(5, 16, HUD_BASE_WIDTH - 5, 17, 0x663A4659);
 
         int curY = 20;
+
+        // Reserved custom line above Double section
+        String doubleHeader = ModLang.tr("dttdrtaddons.hud.archfiend_profit.double_header");
+        if (!doubleHeader.isEmpty()) {
+            graphics.text(mc.font, doubleHeader, 6, curY, MiningItemTable.LEGACY_GREEN);
+        }
+        curY += HUD_ROW_HEIGHT;
+
         if (snap.topGains().isEmpty()) {
             graphics.text(mc.font, ModLang.tr("dttdrtaddons.hud.archfiend_profit.no_gains"), 6, curY, MiningItemTable.LEGACY_GRAY);
             curY += HUD_ROW_HEIGHT;
@@ -541,12 +566,20 @@ public class ArchfiendProfitFeature implements Feature {
             }
         }
 
-        // Middle split separator between top gains and bottom losses
+        // Middle split separator between Double and Delete sections
         graphics.fill(5, curY + 1, HUD_BASE_WIDTH - 5, curY + 2, 0x9952607A);
         curY += 6;
 
+        // Reserved custom line above Delete section
+        String deleteHeader = ModLang.tr("dttdrtaddons.hud.archfiend_profit.delete_header");
+        if (!deleteHeader.isEmpty()) {
+            graphics.text(mc.font, deleteHeader, 6, curY, MiningItemTable.LEGACY_RED);
+        }
+        curY += HUD_ROW_HEIGHT;
+
         if (snap.topLosses().isEmpty()) {
             graphics.text(mc.font, ModLang.tr("dttdrtaddons.hud.archfiend_profit.no_losses"), 6, curY, MiningItemTable.LEGACY_GRAY);
+            curY += HUD_ROW_HEIGHT;
         } else {
             for (DisplayRow row : snap.topLosses()) {
                 renderRow(graphics, mc, row, curY, MiningItemTable.LEGACY_RED);
@@ -554,18 +587,42 @@ public class ArchfiendProfitFeature implements Feature {
             }
         }
 
+        // Bottom footer divider + Profit row + conditional custom note line
+        graphics.fill(5, curY + 1, HUD_BASE_WIDTH - 5, curY + 2, 0x663A4659);
+        curY += 5;
+
+        String profitLabel = ModLang.tr("dttdrtaddons.hud.archfiend_profit.profit_label");
+        String profitVal = formatSignedCoins(snap.totalNetCoins());
+        boolean profitPositive = snap.totalNetCoins() >= 0.0;
+        int profitValColor = profitPositive ? MiningItemTable.LEGACY_GREEN : MiningItemTable.LEGACY_RED;
+        graphics.text(mc.font, profitLabel, 6, curY, MiningItemTable.LEGACY_GOLD);
+        graphics.text(mc.font, profitVal, HUD_BASE_WIDTH - mc.font.width(profitVal) - 6, curY, profitValColor);
+        curY += HUD_ROW_HEIGHT;
+
+        String noteKey = profitPositive
+                ? "dttdrtaddons.hud.archfiend_profit.profit_positive_note"
+                : "dttdrtaddons.hud.archfiend_profit.profit_negative_note";
+        String profitNote = ModLang.tr(noteKey);
+        if (!profitNote.isEmpty()) {
+            graphics.text(mc.font, profitNote, 6, curY, profitValColor);
+        }
+
         graphics.pose().popMatrix();
     }
 
     private static void renderRow(GuiGraphicsExtractor graphics, Minecraft mc, DisplayRow row, int curY, int priceColor) {
-        String right = formatSignedCoins(row.netCoins());
+        String right = formatSignedCoins(row.coins());
         int rightW = mc.font.width(right);
-        int maxLeftW = HUD_BASE_WIDTH - 22 - rightW;
-        String left = row.name();
-        while (mc.font.width(left) > maxLeftW && left.length() > 4) {
-            left = left.substring(0, left.length() - 4) + "...";
+        String qtyStr = " x" + String.format(Locale.ROOT, "%,d", row.count());
+        int qtyW = mc.font.width(qtyStr);
+        int maxNameW = Math.max(12, HUD_BASE_WIDTH - 22 - rightW - qtyW);
+        String name = row.name();
+        while (mc.font.width(name) > maxNameW && name.length() > 4) {
+            name = name.substring(0, name.length() - 4) + "...";
         }
-        graphics.text(mc.font, left, 6, curY, row.colorRgb());
+        graphics.text(mc.font, name, 6, curY, row.colorRgb());
+        int nameW = mc.font.width(name);
+        graphics.text(mc.font, qtyStr, 6 + nameW, curY, MiningItemTable.LEGACY_GRAY);
         graphics.text(mc.font, right, HUD_BASE_WIDTH - rightW - 6, curY, priceColor);
     }
 
@@ -701,6 +758,7 @@ public class ArchfiendProfitFeature implements Feature {
     }
 
     private static void loadData() {
+        boolean resetLegacyToV2 = false;
         synchronized (LOCK) {
             if (loaded) return;
             loaded = true;
@@ -709,22 +767,45 @@ public class ArchfiendProfitFeature implements Feature {
                 return;
             }
             try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-                Map<String, ItemRecord> parsed = GSON.fromJson(reader, STORAGE_TYPE);
-                if (parsed != null) {
-                    for (Map.Entry<String, ItemRecord> entry : parsed.entrySet()) {
-                        if (entry.getKey() == null || entry.getValue() == null) continue;
-                        ItemRecord rec = entry.getValue();
-                        if (rec.displayName == null || rec.displayName.isEmpty()) continue;
-                        RECORDS.put(entry.getKey(), rec);
-                    }
-                    if (!RECORDS.isEmpty()) {
-                        snapshotDirty = true;
-                        pendingPriceRefreshAtMs = System.currentTimeMillis() + 1_000L;
+                JsonElement rootEl = JsonParser.parseReader(reader);
+                if (rootEl != null && rootEl.isJsonObject()) {
+                    JsonObject obj = rootEl.getAsJsonObject();
+                    if (obj.has("schemaVersion")
+                            && obj.get("schemaVersion").isJsonPrimitive()
+                            && obj.get("schemaVersion").getAsInt() >= CURRENT_SCHEMA_VERSION
+                            && obj.has("items")
+                            && obj.get("items").isJsonObject()) {
+                        Map<String, ItemRecord> parsed = GSON.fromJson(obj.get("items"), ITEMS_MAP_TYPE);
+                        if (parsed != null) {
+                            for (Map.Entry<String, ItemRecord> entry : parsed.entrySet()) {
+                                if (entry.getKey() == null || entry.getValue() == null) continue;
+                                ItemRecord rec = entry.getValue();
+                                if (rec.displayName == null || rec.displayName.isEmpty()) continue;
+                                RECORDS.put(entry.getKey(), rec);
+                            }
+                            if (!RECORDS.isEmpty()) {
+                                snapshotDirty = true;
+                                pendingPriceRefreshAtMs = System.currentTimeMillis() + 1_000L;
+                            }
+                        }
+                        return;
                     }
                 }
+                // Pre-1.2.2 legacy format: automatically reset stats once
+                RECORDS.clear();
+                dirty = true;
+                snapshotDirty = true;
+                resetLegacyToV2 = true;
             } catch (Exception e) {
+                RECORDS.clear();
+                dirty = true;
+                snapshotDirty = true;
+                resetLegacyToV2 = true;
                 e.printStackTrace();
             }
+        }
+        if (resetLegacyToV2) {
+            saveSync();
         }
     }
 
@@ -742,10 +823,11 @@ public class ArchfiendProfitFeature implements Feature {
     }
 
     public static void saveSync() {
-        Map<String, ItemRecord> copy;
+        StoragePayload payload;
         synchronized (LOCK) {
             if (!dirty) return;
-            copy = new LinkedHashMap<>();
+            payload = new StoragePayload();
+            payload.schemaVersion = CURRENT_SCHEMA_VERSION;
             for (Map.Entry<String, ItemRecord> entry : RECORDS.entrySet()) {
                 ItemRecord src = entry.getValue();
                 if (src == null) continue;
@@ -755,7 +837,7 @@ public class ArchfiendProfitFeature implements Feature {
                 clone.colorRgb = src.colorRgb;
                 clone.doubledCount = src.doubledCount;
                 clone.deletedCount = src.deletedCount;
-                copy.put(entry.getKey(), clone);
+                payload.items.put(entry.getKey(), clone);
             }
             dirty = false;
         }
@@ -765,7 +847,7 @@ public class ArchfiendProfitFeature implements Feature {
             Files.createDirectories(file.getParent());
             Path tmp = file.resolveSibling(DATA_FILE_NAME + ".tmp");
             try (Writer writer = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
-                GSON.toJson(copy, STORAGE_TYPE, writer);
+                GSON.toJson(payload, writer);
             }
             Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
             lastSaveMs = System.currentTimeMillis();
