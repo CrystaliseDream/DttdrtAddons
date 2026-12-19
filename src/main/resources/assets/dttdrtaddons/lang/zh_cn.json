@@ -253,6 +253,8 @@
   "dttdrtaddons.toolbox.sifeng_volume": "Sound Volume",
   "dttdrtaddons.toolbox.archfiend_profit_header": "Archfiend Profit Tracker",
   "dttdrtaddons.toolbox.archfiend_profit_hud": "Show Archfiend Profit HUD",
+  "dttdrtaddons.toolbox.archfiend_profit_cjk_scale": "Chinese Text Scale",
+  "dttdrtaddons.toolbox.archfiend_profit_hide_chinese": "Remove Chinese Lines",
   "dttdrtaddons.toolbox.archfiend_profit_edit_hud": "Edit HUD Position",
   "dttdrtaddons.hud.archfiend_profit.title": "Archfiend Helmet Stats",
   "dttdrtaddons.hud.archfiend_profit.double_header": "老实赚钱，很枯燥吧",

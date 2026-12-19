@@ -86,6 +86,8 @@
 5. **每次代码修改后的必做校验**：
    - 执行零中文扫描（`src/main/java` 内匹配 `[\u4e00-\u9fff]` 必须为空）。
    - 同时运行 `.\build-26.2.ps1` 与 `.\build-26.3.ps1`，确认均退出码为 `0` 且生成对应 JAR。
+6. **大范围检索优先使用子代理**：
+   - 涉及跨 Mod 参考源码排查（如 `Feesh-develop`、`Firmament-mc-26.1`、`skbProfiTracker-main`、`NotEnoughUpdates-2.6.0` 等）、JAR 反编译或大范围代码搜寻时，**必须开启 `research`（`flash` 模型）只读子代理**处理，避免在主对话直接读取大量无关文件污染上下文。
 
 ---
 
@@ -98,3 +100,4 @@
 5. **排除用 `Blocks.BLACK_STAINED_GLASS` 等方块常量或改写 `ChestEquipment` 实现颜色/隐藏**：前者在 `26.2`/`26.3` 随 `Blocks.STAINED_GLASS.black()` 变化，后者会破坏披风与第三方披风 Mod。
 6. **排除在公共源码中使用 `ChatFormatting.isColor()` / `ChatFormatting.getColor()`**：MC `26.2` 不存在这两个方法；`§` 颜色码应直接映射十六进制字符 `'0'..'f'`，且 HUD 文本颜色需微调避开 Hypixel 服务器资源包 `modify_vanilla_color.glsl` 的重写（参见 `MiningItemTable.LEGACY_*`）。
 7. **排除依赖 OpenAL `AL_GAIN > 1.0f` 或设置 `AL_MAX_GAIN = 4.0f`**：OpenAL 1.1 将 `AL_MAX_GAIN` 限制在 `[0.0, 1.0]`，超过 100% 的音量增益必须在写入缓冲区前做软件 PCM 放大（参见 `OsuSoundEngine`）。
+8. **排除直接用聊天原文物品名查询 `ItemDatabase`（未剥离前置图标符号）**：Hypixel 掉落与 Glacite Mineshaft Corpse 消息中的 Gemstone 等物品名前常带有装饰符号（如 `⸕ `、`✖ `、`❈ `、`✧ `），必须先用 `^[^\p{L}\p{N}\[(]+` 剥离前置符号并同步推进颜色索引，再进行物品匹配与计价（同时需兼容可选 `a`/`an` 与前置 `Nx ` 数量格式，参见 `ArchfiendProfitFeature` / `ItemDatabase.findBestByDisplayName`）。

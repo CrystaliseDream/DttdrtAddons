@@ -880,4 +880,98 @@ public class TorusFontRenderer {
         TRIM_CACHE.put(tk, result);
         return result;
     }
+
+    public static boolean isCjkCodePoint(int cp) {
+        if (Character.UnicodeScript.of(cp) == Character.UnicodeScript.HAN) {
+            return true;
+        }
+        Character.UnicodeBlock block = Character.UnicodeBlock.of(cp);
+        return block == Character.UnicodeBlock.CJK_SYMBOLS_AND_PUNCTUATION
+                || block == Character.UnicodeBlock.HALFWIDTH_AND_FULLWIDTH_FORMS
+                || block == Character.UnicodeBlock.CJK_COMPATIBILITY_FORMS;
+    }
+
+    public static boolean containsCjk(String text) {
+        if (text == null || text.isEmpty()) return false;
+        int len = text.length();
+        for (int i = 0; i < len; ) {
+            int cp = text.codePointAt(i);
+            if (isCjkCodePoint(cp)) return true;
+            i += Character.charCount(cp);
+        }
+        return false;
+    }
+
+    public static float measureMixedWidth(Minecraft mc, String text, float cjkSizePx) {
+        if (text == null || text.isEmpty() || mc == null || mc.font == null) return 0.0f;
+        if (!containsCjk(text)) {
+            return mc.font.width(text);
+        }
+        float total = 0.0f;
+        int len = text.length();
+        int segStart = 0;
+        boolean segCjk = isCjkCodePoint(text.codePointAt(0));
+        for (int i = 0; i < len; ) {
+            int cp = text.codePointAt(i);
+            boolean cjk = isCjkCodePoint(cp);
+            if (cjk != segCjk) {
+                String seg = text.substring(segStart, i);
+                total += segCjk ? measureWidth(Weight.REGULAR, seg, cjkSizePx) : mc.font.width(seg);
+                segStart = i;
+                segCjk = cjk;
+            }
+            i += Character.charCount(cp);
+        }
+        if (segStart < len) {
+            String seg = text.substring(segStart);
+            total += segCjk ? measureWidth(Weight.REGULAR, seg, cjkSizePx) : mc.font.width(seg);
+        }
+        return total;
+    }
+
+    /**
+     * Draws text using Minecraft's native font for non-CJK segments and TorusFontRenderer's
+     * supersampled linear-filtered glyph atlas for CJK segments so scaled HUD text stays crisp.
+     */
+    public static void drawMixedText(GuiGraphicsExtractor graphics, Minecraft mc, String text,
+                                     int x, int y, int argb, float cjkSizePx, float cjkYOffset) {
+        if (graphics == null || mc == null || mc.font == null || text == null || text.isEmpty()) return;
+        if (((argb >>> 24) & 0xFF) == 0) return;
+        if (!containsCjk(text)) {
+            graphics.text(mc.font, text, x, y, argb);
+            return;
+        }
+        int shadowArgb = (argb & 0xFF000000) | ((argb & 0xFCFCFC) >> 2);
+        float curX = (float) x;
+        int len = text.length();
+        int segStart = 0;
+        boolean segCjk = isCjkCodePoint(text.codePointAt(0));
+        for (int i = 0; i < len; ) {
+            int cp = text.codePointAt(i);
+            boolean cjk = isCjkCodePoint(cp);
+            if (cjk != segCjk) {
+                String seg = text.substring(segStart, i);
+                if (segCjk) {
+                    drawString(graphics, Weight.REGULAR, seg, curX + 0.75f, y + cjkYOffset + 0.75f, cjkSizePx, shadowArgb);
+                    drawString(graphics, Weight.REGULAR, seg, curX, y + cjkYOffset, cjkSizePx, argb);
+                    curX += measureWidth(Weight.REGULAR, seg, cjkSizePx);
+                } else {
+                    graphics.text(mc.font, seg, Math.round(curX), y, argb);
+                    curX += mc.font.width(seg);
+                }
+                segStart = i;
+                segCjk = cjk;
+            }
+            i += Character.charCount(cp);
+        }
+        if (segStart < len) {
+            String seg = text.substring(segStart);
+            if (segCjk) {
+                drawString(graphics, Weight.REGULAR, seg, curX + 0.75f, y + cjkYOffset + 0.75f, cjkSizePx, shadowArgb);
+                drawString(graphics, Weight.REGULAR, seg, curX, y + cjkYOffset, cjkSizePx, argb);
+            } else {
+                graphics.text(mc.font, seg, Math.round(curX), y, argb);
+            }
+        }
+    }
 }

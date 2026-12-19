@@ -164,6 +164,8 @@ public class ModConfig {
     public int archfiendProfitHudX = 12;
     public int archfiendProfitHudY = 140;
     public float archfiendProfitHudScale = 1.0f;
+    public float archfiendProfitCjkScale = 0.70f;
+    public boolean archfiendProfitHideChinese = false;
 
     // FreeCam (100% pure client-side detached camera)
     public String freecamKey = "key.keyboard.unknown";
@@ -316,6 +318,9 @@ public class ModConfig {
         }
         if (instance.archfiendProfitHudScale < 0.50f || instance.archfiendProfitHudScale > 2.00f) {
             instance.archfiendProfitHudScale = 1.0f;
+        }
+        if (instance.archfiendProfitCjkScale < 0.50f || instance.archfiendProfitCjkScale > 1.00f) {
+            instance.archfiendProfitCjkScale = 0.70f;
         }
     }
 
