@@ -1848,8 +1848,11 @@ public class DttdrtMainScreen extends Screen {
 
             if (matchesFilter("Toolbox", "dttdrtaddons.section.toolbox", "Archfiend", "Helmet",
                     "Profit", "Tracker", "HUD", "Doubled", "Deleted", "Jackpot", "WOMP",
+                    "Chinese", "Scale", "Remove",
                     "dttdrtaddons.toolbox.archfiend_profit_header",
                     "dttdrtaddons.toolbox.archfiend_profit_hud",
+                    "dttdrtaddons.toolbox.archfiend_profit_cjk_scale",
+                    "dttdrtaddons.toolbox.archfiend_profit_hide_chinese",
                     "dttdrtaddons.toolbox.archfiend_profit_edit_hud")) {
                 curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.toolbox.archfiend_profit_header"), viewTop, viewBottom);
                 if (matchesFilter("Toolbox", "dttdrtaddons.section.toolbox", "Archfiend", "Helmet",
@@ -1857,6 +1860,24 @@ public class DttdrtMainScreen extends Screen {
                     curY = drawFormCheckBox(g, 5, "archfiend_profit_hud_enabled", x, curY, w,
                             ModLang.tr("dttdrtaddons.toolbox.archfiend_profit_hud"), 0,
                             cfg.archfiendProfitHudEnabled, v -> cfg.archfiendProfitHudEnabled = v, viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Toolbox", "dttdrtaddons.section.toolbox", "Archfiend", "Helmet",
+                        "Profit", "Tracker", "HUD", "Chinese", "Remove", "dttdrtaddons.toolbox.archfiend_profit_hide_chinese")) {
+                    curY = drawFormCheckBox(g, 5, "archfiend_profit_hide_chinese", x, curY, w,
+                            ModLang.tr("dttdrtaddons.toolbox.archfiend_profit_hide_chinese"), 0,
+                            cfg.archfiendProfitHideChinese, v -> cfg.archfiendProfitHideChinese = v, viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Toolbox", "dttdrtaddons.section.toolbox", "Archfiend", "Helmet",
+                        "Profit", "Tracker", "HUD", "Chinese", "Scale", "dttdrtaddons.toolbox.archfiend_profit_cjk_scale")) {
+                    curY = drawFormSliderBar(g, 5, 14, x, curY, w,
+                            ModLang.tr("dttdrtaddons.toolbox.archfiend_profit_cjk_scale"),
+                            String.format(Locale.ROOT, "%.2fx", cfg.archfiendProfitCjkScale),
+                            (cfg.archfiendProfitCjkScale - 0.50) / 0.50,
+                            (0.70 - 0.50) / 0.50,
+                            Math.abs(cfg.archfiendProfitCjkScale - 0.70f) < 0.01f,
+                            viewTop, viewBottom, mouseX, mouseY, dt);
                     curY += ITEM_SPACING_V2;
                 }
                 if (matchesFilter("Toolbox", "dttdrtaddons.section.toolbox", "Archfiend", "Helmet",
@@ -3113,6 +3134,10 @@ public class DttdrtMainScreen extends Screen {
                 cfg.archfiendLaughVolume = (int) Math.round(norm * 500.0);
                 norm = cfg.archfiendLaughVolume / 500.0;
             }
+            case 14 -> {
+                cfg.archfiendProfitCjkScale = (float) (Math.round((0.50 + norm * 0.50) * 20.0) / 20.0);
+                norm = (cfg.archfiendProfitCjkScale - 0.50) / 0.50;
+            }
         }
         OsuSoundEngine.playSliderTick(norm);
     }
@@ -3132,6 +3157,7 @@ public class DttdrtMainScreen extends Screen {
             case 11 -> Integer.toString(Math.round(cfg.chromaSize));
             case 12 -> Integer.toString(Math.round(cfg.chromaSaturation * 100.0f));
             case 13 -> Integer.toString(cfg.archfiendLaughVolume);
+            case 14 -> String.format(Locale.ROOT, "%.2f", cfg.archfiendProfitCjkScale);
             default -> "";
         };
     }
@@ -3196,6 +3222,10 @@ public class DttdrtMainScreen extends Screen {
                 cfg.archfiendLaughVolume = (int) Math.max(0L, Math.min(500L, Math.round(val)));
                 norm = cfg.archfiendLaughVolume / 500.0;
             }
+            case 14 -> {
+                cfg.archfiendProfitCjkScale = (float) Math.max(0.50, Math.min(1.00, Math.round(val * 20.0) / 20.0));
+                norm = (cfg.archfiendProfitCjkScale - 0.50) / 0.50;
+            }
             default -> {
                 return false;
             }
@@ -3224,7 +3254,7 @@ public class DttdrtMainScreen extends Screen {
         }
         double delta = switch (sliderId) {
             case 2 -> 50.0;
-            case 5, 8, 9 -> 0.05;
+            case 5, 8, 9, 14 -> 0.05;
             case 6, 7, 13 -> 5.0;
             case 10 -> 0.1;
             default -> 1.0;

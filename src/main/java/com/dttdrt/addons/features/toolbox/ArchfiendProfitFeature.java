@@ -11,6 +11,7 @@ import com.dttdrt.addons.core.lang.ModLang;
 import com.dttdrt.addons.features.market.model.SkyblockItem;
 import com.dttdrt.addons.features.mining.MiningProfitHudEditScreen;
 import com.dttdrt.addons.features.mining.profit.MiningItemTable;
+import com.dttdrt.addons.gui.TorusFontRenderer;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
@@ -86,6 +87,7 @@ public class ArchfiendProfitFeature implements Feature {
     private static final int MAX_SIDE_ROWS = 10;
     private static final int HUD_BASE_WIDTH = 224;
     private static final int HUD_ROW_HEIGHT = 12;
+    private static final float HUD_BASE_CJK_SIZE = 9.0f;
 
     private static final Object LOCK = new Object();
     private static final Map<String, ItemRecord> RECORDS = new LinkedHashMap<>();
@@ -539,25 +541,35 @@ public class ArchfiendProfitFeature implements Feature {
         return computed;
     }
 
+    private static int computeBaseHeight(int gainLines, int lossLines, boolean showChineseLines) {
+        // Header (20) + optional double note (12) + gains + mid divider (6)
+        // + optional delete note (12) + losses + footer divider (5) + profit row (12) + optional profit note (12) + bottom pad (4)
+        int chineseRows = showChineseLines ? 3 : 0;
+        return 20 + gainLines * HUD_ROW_HEIGHT + 6
+                + lossLines * HUD_ROW_HEIGHT + 5
+                + HUD_ROW_HEIGHT + chineseRows * HUD_ROW_HEIGHT + 4;
+    }
+
     public int[] getHudBounds(Minecraft mc, float scale, boolean previewMode) {
         HudSnapshot snap = getHudSnapshot(previewMode);
         int gainLines = Math.max(1, snap.topGains().size());
         int lossLines = Math.max(1, snap.topLosses().size());
-        // Header (20) + double note (12) + gains + mid divider (6)
-        // + delete note (12) + losses + footer divider (5) + profit row (12) + profit note (12) + bottom pad (4)
-        int baseH = 20 + HUD_ROW_HEIGHT + gainLines * HUD_ROW_HEIGHT + 6
-                + HUD_ROW_HEIGHT + lossLines * HUD_ROW_HEIGHT + 5
-                + HUD_ROW_HEIGHT + HUD_ROW_HEIGHT + 4;
+        boolean showChineseLines = !ModConfig.getInstance().archfiendProfitHideChinese;
+        int baseH = computeBaseHeight(gainLines, lossLines, showChineseLines);
         return new int[]{Math.round(HUD_BASE_WIDTH * scale), Math.round(baseH * scale)};
     }
 
     public void renderHudAt(GuiGraphicsExtractor graphics, Minecraft mc, int x, int y, float scale, boolean previewMode) {
         HudSnapshot snap = getHudSnapshot(previewMode);
+        ModConfig cfg = ModConfig.getInstance();
+        boolean showChineseLines = !cfg.archfiendProfitHideChinese;
+        float cjkScale = Math.max(0.50f, Math.min(1.00f, cfg.archfiendProfitCjkScale));
+        float cjkSize = HUD_BASE_CJK_SIZE * cjkScale;
+        float cjkYOffset = -0.5f + (1.0f - cjkScale) * 4.0f;
+
         int gainLines = Math.max(1, snap.topGains().size());
         int lossLines = Math.max(1, snap.topLosses().size());
-        int baseH = 20 + HUD_ROW_HEIGHT + gainLines * HUD_ROW_HEIGHT + 6
-                + HUD_ROW_HEIGHT + lossLines * HUD_ROW_HEIGHT + 5
-                + HUD_ROW_HEIGHT + HUD_ROW_HEIGHT + 4;
+        int baseH = computeBaseHeight(gainLines, lossLines, showChineseLines);
 
         graphics.pose().pushMatrix();
         graphics.pose().translate((float) x, (float) y);
@@ -567,24 +579,28 @@ public class ArchfiendProfitFeature implements Feature {
         graphics.outline(0, 0, HUD_BASE_WIDTH, baseH, 0xFF2D3646);
 
         // Header: title only
-        graphics.text(mc.font, ModLang.tr("dttdrtaddons.hud.archfiend_profit.title"), 6, 5, MiningItemTable.LEGACY_GOLD);
+        TorusFontRenderer.drawMixedText(graphics, mc, ModLang.tr("dttdrtaddons.hud.archfiend_profit.title"),
+                6, 5, MiningItemTable.LEGACY_GOLD, cjkSize, cjkYOffset);
         graphics.fill(5, 16, HUD_BASE_WIDTH - 5, 17, 0x663A4659);
 
         int curY = 20;
 
-        // Reserved custom line above Double section
-        String doubleHeader = ModLang.tr("dttdrtaddons.hud.archfiend_profit.double_header");
-        if (!doubleHeader.isEmpty()) {
-            graphics.text(mc.font, doubleHeader, 6, curY, MiningItemTable.LEGACY_GREEN);
+        // Optional custom line above Double section
+        if (showChineseLines) {
+            String doubleHeader = ModLang.tr("dttdrtaddons.hud.archfiend_profit.double_header");
+            if (!doubleHeader.isEmpty()) {
+                TorusFontRenderer.drawMixedText(graphics, mc, doubleHeader, 6, curY, MiningItemTable.LEGACY_GREEN, cjkSize, cjkYOffset);
+            }
+            curY += HUD_ROW_HEIGHT;
         }
-        curY += HUD_ROW_HEIGHT;
 
         if (snap.topGains().isEmpty()) {
-            graphics.text(mc.font, ModLang.tr("dttdrtaddons.hud.archfiend_profit.no_gains"), 6, curY, MiningItemTable.LEGACY_GRAY);
+            TorusFontRenderer.drawMixedText(graphics, mc, ModLang.tr("dttdrtaddons.hud.archfiend_profit.no_gains"),
+                    6, curY, MiningItemTable.LEGACY_GRAY, cjkSize, cjkYOffset);
             curY += HUD_ROW_HEIGHT;
         } else {
             for (DisplayRow row : snap.topGains()) {
-                renderRow(graphics, mc, row, curY, MiningItemTable.LEGACY_GREEN);
+                renderRow(graphics, mc, row, curY, MiningItemTable.LEGACY_GREEN, cjkSize, cjkYOffset);
                 curY += HUD_ROW_HEIGHT;
             }
         }
@@ -593,24 +609,27 @@ public class ArchfiendProfitFeature implements Feature {
         graphics.fill(5, curY + 1, HUD_BASE_WIDTH - 5, curY + 2, 0x9952607A);
         curY += 6;
 
-        // Reserved custom line above Delete section
-        String deleteHeader = ModLang.tr("dttdrtaddons.hud.archfiend_profit.delete_header");
-        if (!deleteHeader.isEmpty()) {
-            graphics.text(mc.font, deleteHeader, 6, curY, MiningItemTable.LEGACY_RED);
+        // Optional custom line above Delete section
+        if (showChineseLines) {
+            String deleteHeader = ModLang.tr("dttdrtaddons.hud.archfiend_profit.delete_header");
+            if (!deleteHeader.isEmpty()) {
+                TorusFontRenderer.drawMixedText(graphics, mc, deleteHeader, 6, curY, MiningItemTable.LEGACY_RED, cjkSize, cjkYOffset);
+            }
+            curY += HUD_ROW_HEIGHT;
         }
-        curY += HUD_ROW_HEIGHT;
 
         if (snap.topLosses().isEmpty()) {
-            graphics.text(mc.font, ModLang.tr("dttdrtaddons.hud.archfiend_profit.no_losses"), 6, curY, MiningItemTable.LEGACY_GRAY);
+            TorusFontRenderer.drawMixedText(graphics, mc, ModLang.tr("dttdrtaddons.hud.archfiend_profit.no_losses"),
+                    6, curY, MiningItemTable.LEGACY_GRAY, cjkSize, cjkYOffset);
             curY += HUD_ROW_HEIGHT;
         } else {
             for (DisplayRow row : snap.topLosses()) {
-                renderRow(graphics, mc, row, curY, MiningItemTable.LEGACY_RED);
+                renderRow(graphics, mc, row, curY, MiningItemTable.LEGACY_RED, cjkSize, cjkYOffset);
                 curY += HUD_ROW_HEIGHT;
             }
         }
 
-        // Bottom footer divider + Profit row + conditional custom note line
+        // Bottom footer divider + Profit row + optional conditional custom note line
         graphics.fill(5, curY + 1, HUD_BASE_WIDTH - 5, curY + 2, 0x663A4659);
         curY += 5;
 
@@ -618,33 +637,37 @@ public class ArchfiendProfitFeature implements Feature {
         String profitVal = formatSignedCoins(snap.totalNetCoins());
         boolean profitPositive = snap.totalNetCoins() >= 0.0;
         int profitValColor = profitPositive ? MiningItemTable.LEGACY_GREEN : MiningItemTable.LEGACY_RED;
-        graphics.text(mc.font, profitLabel, 6, curY, MiningItemTable.LEGACY_GOLD);
-        graphics.text(mc.font, profitVal, HUD_BASE_WIDTH - mc.font.width(profitVal) - 6, curY, profitValColor);
+        TorusFontRenderer.drawMixedText(graphics, mc, profitLabel, 6, curY, MiningItemTable.LEGACY_GOLD, cjkSize, cjkYOffset);
+        int profitValW = Math.round(TorusFontRenderer.measureMixedWidth(mc, profitVal, cjkSize));
+        TorusFontRenderer.drawMixedText(graphics, mc, profitVal, HUD_BASE_WIDTH - profitValW - 6, curY, profitValColor, cjkSize, cjkYOffset);
         curY += HUD_ROW_HEIGHT;
 
-        String noteKey = profitPositive
-                ? "dttdrtaddons.hud.archfiend_profit.profit_positive_note"
-                : "dttdrtaddons.hud.archfiend_profit.profit_negative_note";
-        String profitNote = ModLang.tr(noteKey);
-        if (!profitNote.isEmpty()) {
-            graphics.text(mc.font, profitNote, 6, curY, profitValColor);
+        if (showChineseLines) {
+            String noteKey = profitPositive
+                    ? "dttdrtaddons.hud.archfiend_profit.profit_positive_note"
+                    : "dttdrtaddons.hud.archfiend_profit.profit_negative_note";
+            String profitNote = ModLang.tr(noteKey);
+            if (!profitNote.isEmpty()) {
+                TorusFontRenderer.drawMixedText(graphics, mc, profitNote, 6, curY, profitValColor, cjkSize, cjkYOffset);
+            }
         }
 
         graphics.pose().popMatrix();
     }
 
-    private static void renderRow(GuiGraphicsExtractor graphics, Minecraft mc, DisplayRow row, int curY, int priceColor) {
+    private static void renderRow(GuiGraphicsExtractor graphics, Minecraft mc, DisplayRow row, int curY,
+                                  int priceColor, float cjkSize, float cjkYOffset) {
         String right = formatSignedCoins(row.coins());
         int rightW = mc.font.width(right);
         String qtyStr = " x" + String.format(Locale.ROOT, "%,d", row.count());
         int qtyW = mc.font.width(qtyStr);
         int maxNameW = Math.max(12, HUD_BASE_WIDTH - 22 - rightW - qtyW);
         String name = row.name();
-        while (mc.font.width(name) > maxNameW && name.length() > 4) {
+        while (TorusFontRenderer.measureMixedWidth(mc, name, cjkSize) > maxNameW && name.length() > 4) {
             name = name.substring(0, name.length() - 4) + "...";
         }
-        graphics.text(mc.font, name, 6, curY, row.colorRgb());
-        int nameW = mc.font.width(name);
+        TorusFontRenderer.drawMixedText(graphics, mc, name, 6, curY, row.colorRgb(), cjkSize, cjkYOffset);
+        int nameW = Math.round(TorusFontRenderer.measureMixedWidth(mc, name, cjkSize));
         graphics.text(mc.font, qtyStr, 6 + nameW, curY, MiningItemTable.LEGACY_GRAY);
         graphics.text(mc.font, right, HUD_BASE_WIDTH - rightW - 6, curY, priceColor);
     }
