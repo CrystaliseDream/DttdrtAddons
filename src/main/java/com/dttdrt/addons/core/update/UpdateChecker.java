@@ -72,7 +72,7 @@ public final class UpdateChecker {
 
     private static volatile boolean updateAvailable = false;
     private static volatile boolean stagedUpdateReady = false;
-    private static volatile String currentVersion = "1.2.3";
+    private static volatile String currentVersion = "1.2.4";
     private static volatile String latestVersion = "";
     private static volatile String latestPageUrl = REPO_URL;
     private static volatile Path stagedOldJar = null;
@@ -567,9 +567,9 @@ public final class UpdateChecker {
             return FabricLoader.getInstance()
                     .getModContainer(DttdrtAddons.MOD_ID)
                     .map(c -> c.getMetadata().getVersion().getFriendlyString())
-                    .orElse("1.2.3");
+                    .orElse("1.2.4");
         } catch (Throwable ignored) {
-            return "1.2.3";
+            return "1.2.4";
         }
     }
 
