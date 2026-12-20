@@ -18,6 +18,7 @@
     "GameRendererMixin",
     "HumanoidArmorLayerMixin",
     "KeyboardHandlerMixin",
+    "KeyMappingMixin",
     "MultiPlayerGameModeMixin",
     "NametagAvatarRendererMixin",
     "ScreenChangeMixin",

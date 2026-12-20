@@ -84,7 +84,7 @@ public class ArchfiendProfitFeature implements Feature {
     private static final long PRICE_REFRESH_INTERVAL_MS = 60_000L;
     private static final long NEW_ITEM_DEBOUNCE_MS = 2_000L;
     private static final long AUTOSAVE_INTERVAL_MS = 10_000L;
-    private static final int MAX_SIDE_ROWS = 10;
+    private static final int MAX_SIDE_ROWS = 9;
     private static final int HUD_BASE_WIDTH = 224;
     private static final int HUD_ROW_HEIGHT = 12;
     private static final float HUD_BASE_CJK_SIZE = 9.0f;
@@ -550,10 +550,22 @@ public class ArchfiendProfitFeature implements Feature {
                 + HUD_ROW_HEIGHT + chineseRows * HUD_ROW_HEIGHT + 4;
     }
 
+    private static int getMaxDisplayRows() {
+        int raw = ModConfig.getInstance().archfiendProfitMaxRows;
+        if (raw == 3 || raw == 5 || raw == 7 || raw == 9) {
+            return raw;
+        }
+        int step = (int) Math.round((raw - 3.0) / 2.0);
+        return 3 + Math.max(0, Math.min(3, step)) * 2;
+    }
+
     public int[] getHudBounds(Minecraft mc, float scale, boolean previewMode) {
         HudSnapshot snap = getHudSnapshot(previewMode);
-        int gainLines = Math.max(1, snap.topGains().size());
-        int lossLines = Math.max(1, snap.topLosses().size());
+        int maxRows = getMaxDisplayRows();
+        int gainCount = Math.min(maxRows, snap.topGains().size());
+        int lossCount = Math.min(maxRows, snap.topLosses().size());
+        int gainLines = Math.max(1, gainCount);
+        int lossLines = Math.max(1, lossCount);
         boolean showChineseLines = !ModConfig.getInstance().archfiendProfitHideChinese;
         int baseH = computeBaseHeight(gainLines, lossLines, showChineseLines);
         return new int[]{Math.round(HUD_BASE_WIDTH * scale), Math.round(baseH * scale)};
@@ -567,8 +579,11 @@ public class ArchfiendProfitFeature implements Feature {
         float cjkSize = HUD_BASE_CJK_SIZE * cjkScale;
         float cjkYOffset = -0.5f + (1.0f - cjkScale) * 4.0f;
 
-        int gainLines = Math.max(1, snap.topGains().size());
-        int lossLines = Math.max(1, snap.topLosses().size());
+        int maxRows = getMaxDisplayRows();
+        int gainCount = Math.min(maxRows, snap.topGains().size());
+        int lossCount = Math.min(maxRows, snap.topLosses().size());
+        int gainLines = Math.max(1, gainCount);
+        int lossLines = Math.max(1, lossCount);
         int baseH = computeBaseHeight(gainLines, lossLines, showChineseLines);
 
         graphics.pose().pushMatrix();
@@ -594,13 +609,13 @@ public class ArchfiendProfitFeature implements Feature {
             curY += HUD_ROW_HEIGHT;
         }
 
-        if (snap.topGains().isEmpty()) {
+        if (gainCount == 0) {
             TorusFontRenderer.drawMixedText(graphics, mc, ModLang.tr("dttdrtaddons.hud.archfiend_profit.no_gains"),
                     6, curY, MiningItemTable.LEGACY_GRAY, cjkSize, cjkYOffset);
             curY += HUD_ROW_HEIGHT;
         } else {
-            for (DisplayRow row : snap.topGains()) {
-                renderRow(graphics, mc, row, curY, MiningItemTable.LEGACY_GREEN, cjkSize, cjkYOffset);
+            for (int i = 0; i < gainCount; i++) {
+                renderRow(graphics, mc, snap.topGains().get(i), curY, MiningItemTable.LEGACY_GREEN, cjkSize, cjkYOffset);
                 curY += HUD_ROW_HEIGHT;
             }
         }
@@ -618,13 +633,13 @@ public class ArchfiendProfitFeature implements Feature {
             curY += HUD_ROW_HEIGHT;
         }
 
-        if (snap.topLosses().isEmpty()) {
+        if (lossCount == 0) {
             TorusFontRenderer.drawMixedText(graphics, mc, ModLang.tr("dttdrtaddons.hud.archfiend_profit.no_losses"),
                     6, curY, MiningItemTable.LEGACY_GRAY, cjkSize, cjkYOffset);
             curY += HUD_ROW_HEIGHT;
         } else {
-            for (DisplayRow row : snap.topLosses()) {
-                renderRow(graphics, mc, row, curY, MiningItemTable.LEGACY_RED, cjkSize, cjkYOffset);
+            for (int i = 0; i < lossCount; i++) {
+                renderRow(graphics, mc, snap.topLosses().get(i), curY, MiningItemTable.LEGACY_RED, cjkSize, cjkYOffset);
                 curY += HUD_ROW_HEIGHT;
             }
         }
