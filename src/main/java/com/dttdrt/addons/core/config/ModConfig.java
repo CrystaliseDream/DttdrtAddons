@@ -166,6 +166,8 @@ public class ModConfig {
     public float archfiendProfitHudScale = 1.0f;
     public float archfiendProfitCjkScale = 0.70f;
     public boolean archfiendProfitHideChinese = false;
+    public int archfiendProfitMaxRows = 9; // 3, 5, 7, or 9 items per side
+    public boolean blockUnboundKeyTrigger = true;
 
     // FreeCam (100% pure client-side detached camera)
     public String freecamKey = "key.keyboard.unknown";
@@ -321,6 +323,17 @@ public class ModConfig {
         }
         if (instance.archfiendProfitCjkScale < 0.50f || instance.archfiendProfitCjkScale > 1.00f) {
             instance.archfiendProfitCjkScale = 0.70f;
+        }
+        if (instance.archfiendProfitMaxRows != 3
+                && instance.archfiendProfitMaxRows != 5
+                && instance.archfiendProfitMaxRows != 7
+                && instance.archfiendProfitMaxRows != 9) {
+            if (instance.archfiendProfitMaxRows <= 0) {
+                instance.archfiendProfitMaxRows = 9;
+            } else {
+                int step = (int) Math.round((instance.archfiendProfitMaxRows - 3.0) / 2.0);
+                instance.archfiendProfitMaxRows = 3 + Math.max(0, Math.min(3, step)) * 2;
+            }
         }
     }
 

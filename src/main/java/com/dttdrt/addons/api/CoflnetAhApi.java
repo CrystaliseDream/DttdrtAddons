@@ -145,7 +145,7 @@ public class CoflnetAhApi {
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(url))
-                .header("User-Agent", "DttdrtAddons/1.2.4")
+                .header("User-Agent", "DttdrtAddons/1.2.5")
                 .header("Accept", "application/json")
                 .header("Accept-Encoding", "gzip")
                 .timeout(Duration.ofSeconds(10))
@@ -197,7 +197,7 @@ public class CoflnetAhApi {
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(url))
-                .header("User-Agent", "DttdrtAddons/1.2.4")
+                .header("User-Agent", "DttdrtAddons/1.2.5")
                 .header("Accept", "application/json")
                 .header("Accept-Encoding", "gzip")
                 .timeout(Duration.ofSeconds(10))
@@ -293,7 +293,7 @@ public class CoflnetAhApi {
 
         HttpRequest req = HttpRequest.newBuilder()
                 .uri(URI.create(HYPIXEL_ENDED_URL))
-                .header("User-Agent", "DttdrtAddons/1.2.4")
+                .header("User-Agent", "DttdrtAddons/1.2.5")
                 .header("Accept", "application/json")
                 .header("Accept-Encoding", "gzip")
                 .timeout(Duration.ofSeconds(8))
@@ -451,7 +451,7 @@ public class CoflnetAhApi {
                         url,
                         "GET",
                         null,
-                        Map.of("User-Agent", "DttdrtAddons/1.2.4", "Accept", "application/json"),
+                        Map.of("User-Agent", "DttdrtAddons/1.2.5", "Accept", "application/json"),
                         10
                 );
                 if (resp.statusCode() != 200 || resp.body().isEmpty()) {
@@ -489,7 +489,7 @@ public class CoflnetAhApi {
                         url,
                         "GET",
                         null,
-                        Map.of("User-Agent", "DttdrtAddons/1.2.4", "Accept", "application/json"),
+                        Map.of("User-Agent", "DttdrtAddons/1.2.5", "Accept", "application/json"),
                         10
                 );
                 if (resp.statusCode() != 200 || resp.body().isEmpty()) {
@@ -554,7 +554,7 @@ public class CoflnetAhApi {
                     filterUrl,
                     "GET",
                     null,
-                    Map.of("User-Agent", "DttdrtAddons/1.2.4", "Accept", "application/json"),
+                    Map.of("User-Agent", "DttdrtAddons/1.2.5", "Accept", "application/json"),
                     10
             );
             if (resp.statusCode() == 200 && !resp.body().isEmpty()) {
@@ -572,7 +572,7 @@ public class CoflnetAhApi {
                     url,
                     "GET",
                     null,
-                    Map.of("User-Agent", "DttdrtAddons/1.2.4", "Accept", "application/json"),
+                    Map.of("User-Agent", "DttdrtAddons/1.2.5", "Accept", "application/json"),
                     10
             );
             if (resp.statusCode() != 200 || resp.body().isEmpty()) {
@@ -677,7 +677,7 @@ public class CoflnetAhApi {
                         "https://moulberry.codes/lowestbin.json",
                         "GET",
                         null,
-                        Map.of("User-Agent", "DttdrtAddons/1.2.4", "Accept", "application/json"),
+                        Map.of("User-Agent", "DttdrtAddons/1.2.5", "Accept", "application/json"),
                         10
                 );
                 if (mb.statusCode() == 200 && !mb.body().isEmpty()) {
@@ -709,7 +709,7 @@ public class CoflnetAhApi {
                     "https://moulberry.codes/lowestbin.json",
                     "GET",
                     null,
-                    Map.of("User-Agent", "DttdrtAddons/1.2.4", "Accept", "application/json"),
+                    Map.of("User-Agent", "DttdrtAddons/1.2.5", "Accept", "application/json"),
                     10
             );
             if (mb.statusCode() == 200 && !mb.body().isEmpty()) {
