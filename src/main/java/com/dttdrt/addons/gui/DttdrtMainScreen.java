@@ -1313,7 +1313,20 @@ public class DttdrtMainScreen extends Screen {
                 "dttdrtaddons.combat.t5_wolf_header", "dttdrtaddons.combat.t5_wolf_enable",
                 "dttdrtaddons.combat.t5_wolf_show_tracer", "dttdrtaddons.combat.t5_wolf_show_highlight",
                 "dttdrtaddons.combat.t5_wolf_hide_fake", "dttdrtaddons.combat.t5_wolf_force_nearest",
-                "dttdrtaddons.combat.t5_wolf_tracer_color", "dttdrtaddons.combat.t5_wolf_highlight_color");
+                "dttdrtaddons.combat.t5_wolf_tracer_color", "dttdrtaddons.combat.t5_wolf_highlight_color",
+                "Blaze", "Inferno", "Demonlord", "Quazii", "Typhoeus",
+                "Attunement", "Hellion", "Shield", "Box", "HUD",
+                "dttdrtaddons.combat.blaze_slayer_header", "dttdrtaddons.combat.blaze_slayer_box",
+                "dttdrtaddons.combat.blaze_slayer_hud", "dttdrtaddons.combat.blaze_slayer_force_nearest",
+                "dttdrtaddons.combat.blaze_slayer_edit_hud",
+                "Enderman", "Voidgloom", "Seraph",
+                "dttdrtaddons.combat.enderman_slayer_header", "dttdrtaddons.combat.enderman_slayer_hud",
+                "dttdrtaddons.combat.enderman_slayer_force_nearest", "dttdrtaddons.combat.enderman_slayer_edit_hud",
+                "Spider", "Tarantula", "Broodfather", "Conjoined",
+                "dttdrtaddons.combat.spider_slayer_header", "dttdrtaddons.combat.spider_slayer_hud",
+                "dttdrtaddons.combat.spider_slayer_force_nearest", "dttdrtaddons.combat.spider_slayer_edit_hud",
+                "dttdrtaddons.combat.wolf_slayer_header", "dttdrtaddons.combat.wolf_slayer_hud",
+                "dttdrtaddons.combat.wolf_slayer_force_nearest", "dttdrtaddons.combat.wolf_slayer_edit_hud");
         if (combatMatches) {
             GuiBatchHelper.beginScope(g);
             sectionStartY[2] = curY - baseOriginY;
@@ -1397,6 +1410,153 @@ public class DttdrtMainScreen extends Screen {
                 if (matchesFilter("Combat", "dttdrtaddons.section.combat", "T5 Wolf", "Wolf", "Highlight", "Color", "Palette",
                         "dttdrtaddons.combat.t5_wolf_highlight_color")) {
                     curY = renderT5WolfColorPalette(g, 2, false, x, curY, w, viewTop, viewBottom, mouseX, mouseY);
+                }
+            }
+
+            if (matchesFilter("Combat", "dttdrtaddons.section.combat", "Blaze", "Inferno", "Demonlord",
+                    "Quazii", "Typhoeus", "Slayer", "Attunement", "Hellion", "Shield", "Box", "HUD",
+                    "Force", "Nearest",
+                    "dttdrtaddons.combat.blaze_slayer_header", "dttdrtaddons.combat.blaze_slayer_box",
+                    "dttdrtaddons.combat.blaze_slayer_hud", "dttdrtaddons.combat.blaze_slayer_force_nearest",
+                    "dttdrtaddons.combat.blaze_slayer_edit_hud")) {
+                curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.combat.blaze_slayer_header"), viewTop, viewBottom);
+                if (matchesFilter("Combat", "dttdrtaddons.section.combat", "Blaze", "Inferno", "Demonlord",
+                        "Quazii", "Typhoeus", "Attunement", "Hellion", "Shield", "Box",
+                        "dttdrtaddons.combat.blaze_slayer_box")) {
+                    curY = drawFormCheckBox(g, 2, "blaze_slayer_box_enabled", x, curY, w,
+                            ModLang.tr("dttdrtaddons.combat.blaze_slayer_box"), 0,
+                            cfg.blazeSlayerBoxEnabled, v -> cfg.blazeSlayerBoxEnabled = v,
+                            viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Combat", "dttdrtaddons.section.combat", "Blaze", "Inferno", "Demonlord",
+                        "Slayer", "HUD", "dttdrtaddons.combat.blaze_slayer_hud")) {
+                    curY = drawFormCheckBox(g, 2, "blaze_slayer_hud_enabled", x, curY, w,
+                            ModLang.tr("dttdrtaddons.combat.blaze_slayer_hud"), 0,
+                            cfg.blazeSlayerHudEnabled, v -> cfg.blazeSlayerHudEnabled = v,
+                            viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Combat", "dttdrtaddons.section.combat", "Blaze", "Inferno", "Demonlord",
+                        "Slayer", "Force", "Nearest", "dttdrtaddons.combat.blaze_slayer_force_nearest")) {
+                    curY = drawFormCheckBox(g, 2, "blaze_slayer_force_nearest", x, curY, w,
+                            ModLang.tr("dttdrtaddons.combat.blaze_slayer_force_nearest"), 0,
+                            cfg.blazeSlayerForceNearest, v -> cfg.blazeSlayerForceNearest = v,
+                            viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Combat", "dttdrtaddons.section.combat", "Blaze", "Inferno", "Demonlord",
+                        "Slayer", "HUD", "dttdrtaddons.combat.blaze_slayer_edit_hud")) {
+                    curY = drawSettingsButtonV2(g, 2, x, curY, w, 36,
+                            ModLang.tr("dttdrtaddons.combat.blaze_slayer_edit_hud"),
+                            OSU_COLOUR2, viewTop, viewBottom, mouseX, mouseY, () -> {
+                                if (this.minecraft != null) {
+                                    this.minecraft.setScreen(new MiningProfitHudEditScreen(this, MiningProfitHudEditScreen.HudMode.BLAZE_SLAYER));
+                                }
+                            });
+                    curY += 8;
+                }
+            }
+
+            if (matchesFilter("Combat", "dttdrtaddons.section.combat", "Enderman", "Voidgloom", "Seraph",
+                    "Slayer", "HUD", "Force", "Nearest",
+                    "dttdrtaddons.combat.enderman_slayer_header", "dttdrtaddons.combat.enderman_slayer_hud",
+                    "dttdrtaddons.combat.enderman_slayer_force_nearest", "dttdrtaddons.combat.enderman_slayer_edit_hud")) {
+                curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.combat.enderman_slayer_header"), viewTop, viewBottom);
+                if (matchesFilter("Combat", "dttdrtaddons.section.combat", "Enderman", "Voidgloom", "Seraph",
+                        "Slayer", "HUD", "dttdrtaddons.combat.enderman_slayer_hud")) {
+                    curY = drawFormCheckBox(g, 2, "enderman_slayer_hud_enabled", x, curY, w,
+                            ModLang.tr("dttdrtaddons.combat.enderman_slayer_hud"), 0,
+                            cfg.endermanSlayerHudEnabled, v -> cfg.endermanSlayerHudEnabled = v,
+                            viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Combat", "dttdrtaddons.section.combat", "Enderman", "Voidgloom", "Seraph",
+                        "Slayer", "Force", "Nearest", "dttdrtaddons.combat.enderman_slayer_force_nearest")) {
+                    curY = drawFormCheckBox(g, 2, "enderman_slayer_force_nearest", x, curY, w,
+                            ModLang.tr("dttdrtaddons.combat.enderman_slayer_force_nearest"), 0,
+                            cfg.endermanSlayerForceNearest, v -> cfg.endermanSlayerForceNearest = v,
+                            viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Combat", "dttdrtaddons.section.combat", "Enderman", "Voidgloom", "Seraph",
+                        "Slayer", "HUD", "dttdrtaddons.combat.enderman_slayer_edit_hud")) {
+                    curY = drawSettingsButtonV2(g, 2, x, curY, w, 36,
+                            ModLang.tr("dttdrtaddons.combat.enderman_slayer_edit_hud"),
+                            OSU_COLOUR2, viewTop, viewBottom, mouseX, mouseY, () -> {
+                                if (this.minecraft != null) {
+                                    this.minecraft.setScreen(new MiningProfitHudEditScreen(this, MiningProfitHudEditScreen.HudMode.ENDERMAN_SLAYER));
+                                }
+                            });
+                    curY += 8;
+                }
+            }
+
+            if (matchesFilter("Combat", "dttdrtaddons.section.combat", "Spider", "Tarantula", "Broodfather", "Conjoined",
+                    "Slayer", "HUD", "Force", "Nearest",
+                    "dttdrtaddons.combat.spider_slayer_header", "dttdrtaddons.combat.spider_slayer_hud",
+                    "dttdrtaddons.combat.spider_slayer_force_nearest", "dttdrtaddons.combat.spider_slayer_edit_hud")) {
+                curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.combat.spider_slayer_header"), viewTop, viewBottom);
+                if (matchesFilter("Combat", "dttdrtaddons.section.combat", "Spider", "Tarantula", "Broodfather", "Conjoined",
+                        "Slayer", "HUD", "dttdrtaddons.combat.spider_slayer_hud")) {
+                    curY = drawFormCheckBox(g, 2, "spider_slayer_hud_enabled", x, curY, w,
+                            ModLang.tr("dttdrtaddons.combat.spider_slayer_hud"), 0,
+                            cfg.spiderSlayerHudEnabled, v -> cfg.spiderSlayerHudEnabled = v,
+                            viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Combat", "dttdrtaddons.section.combat", "Spider", "Tarantula", "Broodfather", "Conjoined",
+                        "Slayer", "Force", "Nearest", "dttdrtaddons.combat.spider_slayer_force_nearest")) {
+                    curY = drawFormCheckBox(g, 2, "spider_slayer_force_nearest", x, curY, w,
+                            ModLang.tr("dttdrtaddons.combat.spider_slayer_force_nearest"), 0,
+                            cfg.spiderSlayerForceNearest, v -> cfg.spiderSlayerForceNearest = v,
+                            viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Combat", "dttdrtaddons.section.combat", "Spider", "Tarantula", "Broodfather", "Conjoined",
+                        "Slayer", "HUD", "dttdrtaddons.combat.spider_slayer_edit_hud")) {
+                    curY = drawSettingsButtonV2(g, 2, x, curY, w, 36,
+                            ModLang.tr("dttdrtaddons.combat.spider_slayer_edit_hud"),
+                            OSU_COLOUR2, viewTop, viewBottom, mouseX, mouseY, () -> {
+                                if (this.minecraft != null) {
+                                    this.minecraft.setScreen(new MiningProfitHudEditScreen(this, MiningProfitHudEditScreen.HudMode.SPIDER_SLAYER));
+                                }
+                            });
+                    curY += 8;
+                }
+            }
+
+            if (matchesFilter("Combat", "dttdrtaddons.section.combat", "Wolf", "Sven", "Packmaster",
+                    "Slayer", "HUD", "Force", "Nearest",
+                    "dttdrtaddons.combat.wolf_slayer_header", "dttdrtaddons.combat.wolf_slayer_hud",
+                    "dttdrtaddons.combat.wolf_slayer_force_nearest", "dttdrtaddons.combat.wolf_slayer_edit_hud")) {
+                curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.combat.wolf_slayer_header"), viewTop, viewBottom);
+                if (matchesFilter("Combat", "dttdrtaddons.section.combat", "Wolf", "Sven", "Packmaster",
+                        "Slayer", "HUD", "dttdrtaddons.combat.wolf_slayer_hud")) {
+                    curY = drawFormCheckBox(g, 2, "wolf_slayer_hud_enabled", x, curY, w,
+                            ModLang.tr("dttdrtaddons.combat.wolf_slayer_hud"), 0,
+                            cfg.wolfSlayerHudEnabled, v -> cfg.wolfSlayerHudEnabled = v,
+                            viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Combat", "dttdrtaddons.section.combat", "Wolf", "Sven", "Packmaster",
+                        "Slayer", "Force", "Nearest", "dttdrtaddons.combat.wolf_slayer_force_nearest")) {
+                    curY = drawFormCheckBox(g, 2, "wolf_slayer_force_nearest", x, curY, w,
+                            ModLang.tr("dttdrtaddons.combat.wolf_slayer_force_nearest"), 0,
+                            cfg.wolfSlayerForceNearest, v -> cfg.wolfSlayerForceNearest = v,
+                            viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Combat", "dttdrtaddons.section.combat", "Wolf", "Sven", "Packmaster",
+                        "Slayer", "HUD", "dttdrtaddons.combat.wolf_slayer_edit_hud")) {
+                    curY = drawSettingsButtonV2(g, 2, x, curY, w, 36,
+                            ModLang.tr("dttdrtaddons.combat.wolf_slayer_edit_hud"),
+                            OSU_COLOUR2, viewTop, viewBottom, mouseX, mouseY, () -> {
+                                if (this.minecraft != null) {
+                                    this.minecraft.setScreen(new MiningProfitHudEditScreen(this, MiningProfitHudEditScreen.HudMode.WOLF_SLAYER));
+                                }
+                            });
+                    curY += 8;
                 }
             }
 

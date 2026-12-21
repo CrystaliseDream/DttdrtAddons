@@ -8,10 +8,10 @@
 
 - **Mod 根目录**：`C:\Users\Mint\Desktop\Workspace\AccarcAddons`
 - **父工作区**：`C:\Users\Mint\Desktop\Workspace`（同级目录放置了参考 Mod 源码，如 `Feesh-develop`、`Firmament-mc-26.1`、`SkyHanni-9.0.0` 等，可直接读取参考）
-- **Mod 基本信息**：`DttdrtAddons`（`id: dttdrtaddons`，包名 `com.dttdrt.addons`，游戏内前缀 `DA`，当前版本 `1.2.5`）
+- **Mod 基本信息**：`DttdrtAddons`（`id: dttdrtaddons`，包名 `com.dttdrt.addons`，游戏内前缀 `DA`，当前版本 `1.2.6`）
 - **当前支持版本与编译脚本**（**已移除 `26.1.2` 适配**，仅维护 `26.2` 与 `26.3`，均在 `AccarcAddons` 根目录执行）：
-  - **MC `26.2`（Fabric `0.20.1`）**：`powershell -ExecutionPolicy Bypass -File .\build-26.2.ps1` -> `build/libs/DttdrtAddons-1.2.5-mc26.2.jar`
-  - **MC `26.3`（Fabric `0.20.1`）**：`powershell -ExecutionPolicy Bypass -File .\build-26.3.ps1` -> `build/libs/DttdrtAddons-1.2.5-mc26.3.jar`
+  - **MC `26.2`（Fabric `0.20.1`）**：`powershell -ExecutionPolicy Bypass -File .\build-26.2.ps1` -> `build/libs/DttdrtAddons-1.2.6-mc26.2.jar`
+  - **MC `26.3`（Fabric `0.20.1`）**：`powershell -ExecutionPolicy Bypass -File .\build-26.3.ps1` -> `build/libs/DttdrtAddons-1.2.6-mc26.3.jar`
   - **一键双版本打包**：`.\build.bat`
 
 ---
@@ -53,6 +53,7 @@
   - `features/combat/DamageTrackerFeature.java`（扫描 `ArmorStand` 伤害跳字输出到本地聊天）
   - `features/combat/MuteGhastSoundsFeature.java` + `mixin/SoundManagerMixin.java`（纯客户端屏蔽恶魂叫声）
   - `features/combat/T5WolfSolverFeature.java`（T5 狼 Slayer 真身高亮、准星引导线、假身隐藏与 `Force Nearest Boss`）
+  - `features/combat/BlazeSlayerFeature.java`（Blaze Slayer 零延迟属性变色 3D Box 与 Skytils 风格悬浮 HUD）
 - **Toolbox（最底部工具箱）**：
   - `features/toolbox/SifengSoundFeature.java` + `audio/OsuSoundEngine.java`（OGG/WAV 音效库、软件 PCM 放大至 `500%`、单通道防重叠播放）
   - `features/toolbox/ArchfiendProfitFeature.java`（强制静默统计 Double / Delete、独立核算 Top 10 分段 HUD、`archfiend-profit.json` v2 持久化；复用 `MiningProfitHudEditScreen` `HudMode.ARCHFIEND`）

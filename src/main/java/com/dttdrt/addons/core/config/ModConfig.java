@@ -156,6 +156,33 @@ public class ModConfig {
     public int t5WolfHighlightColor = 0xFF22FF66;
     public boolean t5WolfForceNearestBoss = false;
 
+    // Blaze Slayer (pure client-side 3D attunement box + Skytils-style floating HUD)
+    public boolean blazeSlayerBoxEnabled = false;
+    public boolean blazeSlayerHudEnabled = false;
+    public int blazeSlayerHudX = 150;
+    public int blazeSlayerHudY = 20;
+    public float blazeSlayerHudScale = 1.0f;
+    public boolean blazeSlayerForceNearest = false;
+
+    // Enderman / Spider / Wolf Slayer Skytils-style floating HUDs
+    public boolean endermanSlayerHudEnabled = false;
+    public boolean endermanSlayerForceNearest = false;
+    public int endermanSlayerHudX = 150;
+    public int endermanSlayerHudY = 52;
+    public float endermanSlayerHudScale = 1.0f;
+
+    public boolean spiderSlayerHudEnabled = false;
+    public boolean spiderSlayerForceNearest = false;
+    public int spiderSlayerHudX = 150;
+    public int spiderSlayerHudY = 90;
+    public float spiderSlayerHudScale = 1.0f;
+
+    public boolean wolfSlayerHudEnabled = false;
+    public boolean wolfSlayerForceNearest = false;
+    public int wolfSlayerHudX = 150;
+    public int wolfSlayerHudY = 120;
+    public float wolfSlayerHudScale = 1.0f;
+
     // Toolbox
     public boolean archfiendLaughEnabled = false;
     public boolean sifengRareDropSoundEnabled = false;
@@ -334,6 +361,18 @@ public class ModConfig {
                 int step = (int) Math.round((instance.archfiendProfitMaxRows - 3.0) / 2.0);
                 instance.archfiendProfitMaxRows = 3 + Math.max(0, Math.min(3, step)) * 2;
             }
+        }
+        if (instance.blazeSlayerHudScale < 0.50f || instance.blazeSlayerHudScale > 2.00f || Float.isNaN(instance.blazeSlayerHudScale)) {
+            instance.blazeSlayerHudScale = 1.0f;
+        }
+        if (instance.endermanSlayerHudScale < 0.50f || instance.endermanSlayerHudScale > 2.00f || Float.isNaN(instance.endermanSlayerHudScale)) {
+            instance.endermanSlayerHudScale = 1.0f;
+        }
+        if (instance.spiderSlayerHudScale < 0.50f || instance.spiderSlayerHudScale > 2.00f || Float.isNaN(instance.spiderSlayerHudScale)) {
+            instance.spiderSlayerHudScale = 1.0f;
+        }
+        if (instance.wolfSlayerHudScale < 0.50f || instance.wolfSlayerHudScale > 2.00f || Float.isNaN(instance.wolfSlayerHudScale)) {
+            instance.wolfSlayerHudScale = 1.0f;
         }
     }
 

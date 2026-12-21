@@ -8,6 +8,8 @@ import com.dttdrt.addons.core.log.ModLogManager;
 import com.dttdrt.addons.core.update.UpdateChecker;
 import com.dttdrt.addons.features.combat.DamageTrackerFeature;
 import com.dttdrt.addons.features.combat.MuteGhastSoundsFeature;
+import com.dttdrt.addons.features.combat.BlazeSlayerFeature;
+import com.dttdrt.addons.features.combat.SlayerHudFeature;
 import com.dttdrt.addons.features.combat.T5WolfSolverFeature;
 import com.dttdrt.addons.features.custom.CustomNameFeature;
 import com.dttdrt.addons.features.custom.HideArmorFeature;
@@ -134,6 +136,8 @@ public class DttdrtAddons implements ClientModInitializer {
         FeatureManager.register(new DamageTrackerFeature());
         FeatureManager.register(new MuteGhastSoundsFeature());
         FeatureManager.register(new T5WolfSolverFeature());
+        FeatureManager.register(new BlazeSlayerFeature());
+        FeatureManager.register(new SlayerHudFeature());
         FeatureManager.register(new SifengSoundFeature());
         FeatureManager.register(new ArchfiendProfitFeature());
 

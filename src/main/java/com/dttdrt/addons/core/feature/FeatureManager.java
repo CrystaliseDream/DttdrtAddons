@@ -59,6 +59,11 @@ public class FeatureManager {
         cfg.damageTrackerEnabled = false;
         cfg.customNameEnabled = false;
         cfg.archfiendProfitHudEnabled = false;
+        cfg.blazeSlayerBoxEnabled = false;
+        cfg.blazeSlayerHudEnabled = false;
+        cfg.endermanSlayerHudEnabled = false;
+        cfg.spiderSlayerHudEnabled = false;
+        cfg.wolfSlayerHudEnabled = false;
         ModConfig.save();
     }
 }

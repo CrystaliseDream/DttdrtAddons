@@ -48,7 +48,7 @@ public class PriceHistoryApi {
 
         HttpRequest req = HttpRequest.newBuilder()
                 .uri(URI.create(url))
-                .header("User-Agent", "DttdrtAddons/1.2.5")
+                .header("User-Agent", "DttdrtAddons/1.2.6")
                 .header("Accept", "application/json")
                 .timeout(Duration.ofSeconds(10))
                 .GET()
@@ -96,7 +96,7 @@ public class PriceHistoryApi {
 
         HttpRequest req = HttpRequest.newBuilder()
                 .uri(URI.create(url))
-                .header("User-Agent", "DttdrtAddons/1.2.5")
+                .header("User-Agent", "DttdrtAddons/1.2.6")
                 .header("Accept", "application/json")
                 .timeout(Duration.ofSeconds(10))
                 .GET()
