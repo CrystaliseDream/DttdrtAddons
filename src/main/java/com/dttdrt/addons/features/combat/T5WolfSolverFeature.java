@@ -1251,10 +1251,10 @@ public class T5WolfSolverFeature implements Feature {
         if (forceNearest) {
             Wolf nearestWolf = null;
             Vec3 nearestTagPos = null;
-            double bestDistSq = Double.MAX_VALUE;
+            double bestDistSq = SlayerOwnerHelper.FORCE_NEAREST_RADIUS_SQ;
             for (TagEntry bossTag : bossTags) {
                 double dSq = bossTag.entity.distanceToSqr(mc.player);
-                if (dSq < bestDistSq) {
+                if (dSq <= SlayerOwnerHelper.FORCE_NEAREST_RADIUS_SQ && dSq < bestDistSq) {
                     bestDistSq = dSq;
                     nearestWolf = resolveWolfForTag(bossTag.entity, wolves, chiefWolfIds, false);
                     nearestTagPos = new Vec3(bossTag.entity.getX(), bossTag.entity.getY(), bossTag.entity.getZ());
@@ -1264,6 +1264,7 @@ public class T5WolfSolverFeature implements Feature {
                 if (trackedBossEntityId != -1) {
                     Wolf existing = wolfById.get(trackedBossEntityId);
                     if (existing != null && !chiefWolfIds.contains(existing.getId())
+                            && existing.distanceToSqr(mc.player) <= SlayerOwnerHelper.FORCE_NEAREST_RADIUS_SQ
                             && existing.distanceToSqr(nearestTagPos) <= 28.0 * 28.0) {
                         nearestWolf = existing;
                     }
@@ -1272,6 +1273,9 @@ public class T5WolfSolverFeature implements Feature {
                     double bestInvSq = 16.0;
                     for (Wolf w : wolves) {
                         if (chiefWolfIds.contains(w.getId()) || !w.isInvisible()) {
+                            continue;
+                        }
+                        if (w.distanceToSqr(mc.player) > SlayerOwnerHelper.FORCE_NEAREST_RADIUS_SQ) {
                             continue;
                         }
                         double dSq = w.distanceToSqr(nearestTagPos);
@@ -1287,7 +1291,7 @@ public class T5WolfSolverFeature implements Feature {
             }
             if (trackedBossEntityId != -1) {
                 Wolf existing = wolfById.get(trackedBossEntityId);
-                if (existing != null) {
+                if (existing != null && existing.distanceToSqr(mc.player) <= SlayerOwnerHelper.FORCE_NEAREST_RADIUS_SQ) {
                     return new OwnerBossSelection(existing, null, false);
                 }
             }
@@ -2249,28 +2253,11 @@ public class T5WolfSolverFeature implements Feature {
     }
 
     private static boolean isOwnerTagText(String lower) {
-        return lower.contains("spawned by:") || lower.contains("'s slayer boss");
+        return SlayerOwnerHelper.isOwnerStandText(lower);
     }
 
     private static String extractOwnerName(String lower) {
-        int spawnedIdx = lower.indexOf("spawned by:");
-        if (spawnedIdx >= 0) {
-            String after = lower.substring(spawnedIdx + "spawned by:".length()).trim();
-            if (after.isEmpty()) {
-                return null;
-            }
-            while (!after.isEmpty() && !Character.isLetterOrDigit(after.charAt(after.length() - 1))
-                    && after.charAt(after.length() - 1) != '_') {
-                after = after.substring(0, after.length() - 1).trim();
-            }
-            return after.isEmpty() ? null : after;
-        }
-        int slayerIdx = lower.indexOf("'s slayer boss");
-        if (slayerIdx > 0) {
-            String before = lower.substring(0, slayerIdx).trim();
-            return before.isEmpty() ? null : before;
-        }
-        return null;
+        return SlayerOwnerHelper.extractOwnerName(lower);
     }
 
     private static String extractDisplayText(Entity entity) {
@@ -2290,7 +2277,7 @@ public class T5WolfSolverFeature implements Feature {
     }
 
     private static Set<String> buildCandidatePlayerNames(Minecraft mc) {
-        Set<String> names = new HashSet<>();
+        Set<String> names = new HashSet<>(SlayerOwnerHelper.getSelfNames(mc));
         if (mc.getUser() != null && mc.getUser().getName() != null && !mc.getUser().getName().isBlank()) {
             names.add(mc.getUser().getName().trim().toLowerCase(Locale.ROOT));
         }

@@ -2,6 +2,7 @@ package com.dttdrt.addons.mixin;
 
 import com.dttdrt.addons.DttdrtAddons;
 import com.dttdrt.addons.core.auth.WhitelistManager;
+import com.dttdrt.addons.features.combat.SlayerOwnerHelper;
 import com.dttdrt.addons.features.combat.T5WolfSolverFeature;
 import com.dttdrt.addons.features.freecam.FreeCamFeature;
 import com.dttdrt.addons.features.mining.CrystalHollowsTracker;
@@ -109,6 +110,7 @@ public class ClientPacketListenerMixin {
         ScathaProfitFeature.onChatComponent(packet.content());
         NucleusProfitFeature.onChatComponent(packet.content());
         T5WolfSolverFeature.onChatMessage(msg, false);
+        SlayerOwnerHelper.onChatMessage(msg);
         SifengSoundFeature.onChatMessage(msg);
         ArchfiendProfitFeature.onChatComponent(packet.content());
     }
@@ -145,6 +147,7 @@ public class ClientPacketListenerMixin {
     @Inject(method = "handleLogin", at = @At("RETURN"))
     private void dttdrt$onLogin(ClientboundLoginPacket packet, CallbackInfo ci) {
         FreeCamFeature.disableIfActive("handleLogin");
+        SlayerOwnerHelper.onServerLogin();
     }
 
     @Inject(method = "handleRespawn", at = @At("RETURN"))

@@ -2,6 +2,8 @@ package com.dttdrt.addons.features.mining;
 
 import com.dttdrt.addons.core.config.ModConfig;
 import com.dttdrt.addons.core.lang.ModLang;
+import com.dttdrt.addons.features.combat.BlazeSlayerFeature;
+import com.dttdrt.addons.features.combat.SlayerHudFeature;
 import com.dttdrt.addons.features.toolbox.ArchfiendProfitFeature;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -22,7 +24,19 @@ public class MiningProfitHudEditScreen extends Screen {
         MINING,
         SCATHA,
         NUCLEUS,
-        ARCHFIEND
+        ARCHFIEND,
+        BLAZE_SLAYER,
+        ENDERMAN_SLAYER,
+        SPIDER_SLAYER,
+        WOLF_SLAYER
+    }
+
+    private boolean isSimpleHudMode() {
+        return hudMode == HudMode.ARCHFIEND
+                || hudMode == HudMode.BLAZE_SLAYER
+                || hudMode == HudMode.ENDERMAN_SLAYER
+                || hudMode == HudMode.SPIDER_SLAYER
+                || hudMode == HudMode.WOLF_SLAYER;
     }
 
     private final Screen parent;
@@ -44,6 +58,10 @@ public class MiningProfitHudEditScreen extends Screen {
             case SCATHA -> "dttdrtaddons.editor.scatha_profit.title";
             case NUCLEUS -> "dttdrtaddons.editor.nucleus_profit.title";
             case ARCHFIEND -> "dttdrtaddons.editor.archfiend_profit.title";
+            case BLAZE_SLAYER -> "dttdrtaddons.editor.blaze_slayer.title";
+            case ENDERMAN_SLAYER -> "dttdrtaddons.editor.enderman_slayer.title";
+            case SPIDER_SLAYER -> "dttdrtaddons.editor.spider_slayer.title";
+            case WOLF_SLAYER -> "dttdrtaddons.editor.wolf_slayer.title";
             case MINING -> "dttdrtaddons.editor.mining_profit.title";
         })));
         this.parent = parent;
@@ -55,6 +73,10 @@ public class MiningProfitHudEditScreen extends Screen {
             case SCATHA -> cfg.scathaProfitHudX;
             case NUCLEUS -> cfg.nucleusProfitHudX;
             case ARCHFIEND -> cfg.archfiendProfitHudX;
+            case BLAZE_SLAYER -> cfg.blazeSlayerHudX;
+            case ENDERMAN_SLAYER -> cfg.endermanSlayerHudX;
+            case SPIDER_SLAYER -> cfg.spiderSlayerHudX;
+            case WOLF_SLAYER -> cfg.wolfSlayerHudX;
             case MINING -> cfg.miningProfitHudX;
         };
     }
@@ -64,6 +86,10 @@ public class MiningProfitHudEditScreen extends Screen {
             case SCATHA -> cfg.scathaProfitHudY;
             case NUCLEUS -> cfg.nucleusProfitHudY;
             case ARCHFIEND -> cfg.archfiendProfitHudY;
+            case BLAZE_SLAYER -> cfg.blazeSlayerHudY;
+            case ENDERMAN_SLAYER -> cfg.endermanSlayerHudY;
+            case SPIDER_SLAYER -> cfg.spiderSlayerHudY;
+            case WOLF_SLAYER -> cfg.wolfSlayerHudY;
             case MINING -> cfg.miningProfitHudY;
         };
     }
@@ -73,6 +99,10 @@ public class MiningProfitHudEditScreen extends Screen {
             case SCATHA -> cfg.scathaProfitHudScale;
             case NUCLEUS -> cfg.nucleusProfitHudScale;
             case ARCHFIEND -> cfg.archfiendProfitHudScale;
+            case BLAZE_SLAYER -> cfg.blazeSlayerHudScale;
+            case ENDERMAN_SLAYER -> cfg.endermanSlayerHudScale;
+            case SPIDER_SLAYER -> cfg.spiderSlayerHudScale;
+            case WOLF_SLAYER -> cfg.wolfSlayerHudScale;
             case MINING -> cfg.miningProfitHudScale;
         };
     }
@@ -81,7 +111,7 @@ public class MiningProfitHudEditScreen extends Screen {
         return switch (hudMode) {
             case SCATHA -> cfg.scathaProfitPriceMode;
             case NUCLEUS -> cfg.nucleusProfitPriceMode;
-            case ARCHFIEND -> "";
+            case ARCHFIEND, BLAZE_SLAYER, ENDERMAN_SLAYER, SPIDER_SLAYER, WOLF_SLAYER -> "";
             case MINING -> cfg.miningProfitPriceMode;
         };
     }
@@ -100,6 +130,22 @@ public class MiningProfitHudEditScreen extends Screen {
             case ARCHFIEND -> {
                 ArchfiendProfitFeature f = ArchfiendProfitFeature.getInstance();
                 if (f != null) return f.getHudBounds(this.minecraft, scale, true);
+            }
+            case BLAZE_SLAYER -> {
+                BlazeSlayerFeature f = BlazeSlayerFeature.getInstance();
+                if (f != null) return f.getHudBounds(this.minecraft, scale, true);
+            }
+            case ENDERMAN_SLAYER -> {
+                SlayerHudFeature f = SlayerHudFeature.getInstance();
+                if (f != null) return f.getHudBounds(SlayerHudFeature.SlayerKind.ENDERMAN, this.minecraft, scale, true);
+            }
+            case SPIDER_SLAYER -> {
+                SlayerHudFeature f = SlayerHudFeature.getInstance();
+                if (f != null) return f.getHudBounds(SlayerHudFeature.SlayerKind.SPIDER, this.minecraft, scale, true);
+            }
+            case WOLF_SLAYER -> {
+                SlayerHudFeature f = SlayerHudFeature.getInstance();
+                if (f != null) return f.getHudBounds(SlayerHudFeature.SlayerKind.WOLF, this.minecraft, scale, true);
             }
             case MINING -> {
                 MiningProfitFeature f = MiningProfitFeature.getInstance();
@@ -139,6 +185,22 @@ public class MiningProfitHudEditScreen extends Screen {
                     ArchfiendProfitFeature f = ArchfiendProfitFeature.getInstance();
                     if (f != null) f.renderHudAt(graphics, this.minecraft, hudX, hudY, hudScale, true);
                 }
+                case BLAZE_SLAYER -> {
+                    BlazeSlayerFeature f = BlazeSlayerFeature.getInstance();
+                    if (f != null) f.renderHudAt(graphics, this.minecraft, hudX, hudY, hudScale, true);
+                }
+                case ENDERMAN_SLAYER -> {
+                    SlayerHudFeature f = SlayerHudFeature.getInstance();
+                    if (f != null) f.renderHudAt(SlayerHudFeature.SlayerKind.ENDERMAN, graphics, this.minecraft, hudX, hudY, hudScale, true);
+                }
+                case SPIDER_SLAYER -> {
+                    SlayerHudFeature f = SlayerHudFeature.getInstance();
+                    if (f != null) f.renderHudAt(SlayerHudFeature.SlayerKind.SPIDER, graphics, this.minecraft, hudX, hudY, hudScale, true);
+                }
+                case WOLF_SLAYER -> {
+                    SlayerHudFeature f = SlayerHudFeature.getInstance();
+                    if (f != null) f.renderHudAt(SlayerHudFeature.SlayerKind.WOLF, graphics, this.minecraft, hudX, hudY, hudScale, true);
+                }
                 case MINING -> {
                     MiningProfitFeature f = MiningProfitFeature.getInstance();
                     if (f != null) f.renderHudAt(graphics, this.minecraft, hudX, hudY, hudScale, true);
@@ -152,8 +214,14 @@ public class MiningProfitHudEditScreen extends Screen {
         graphics.outline(hudX - 2, hudY - 2, hudW + 4, hudH + 4,
                 (dragging || hovered) ? 0xFF3898EC : 0xFF8A92A0);
 
-        String info = (hudMode == HudMode.ARCHFIEND)
-                ? ModLang.tr("dttdrtaddons.editor.archfiend_profit.info", hudX, hudY, hudScale)
+        String info = isSimpleHudMode()
+                ? ModLang.tr(switch (hudMode) {
+                    case ARCHFIEND -> "dttdrtaddons.editor.archfiend_profit.info";
+                    case BLAZE_SLAYER -> "dttdrtaddons.editor.blaze_slayer.info";
+                    case ENDERMAN_SLAYER -> "dttdrtaddons.editor.enderman_slayer.info";
+                    case SPIDER_SLAYER -> "dttdrtaddons.editor.spider_slayer.info";
+                    default -> "dttdrtaddons.editor.wolf_slayer.info";
+                }, hudX, hudY, hudScale)
                 : ModLang.tr(switch (hudMode) {
                     case SCATHA -> "dttdrtaddons.editor.scatha_profit.info";
                     case NUCLEUS -> "dttdrtaddons.editor.nucleus_profit.info";
@@ -174,7 +242,7 @@ public class MiningProfitHudEditScreen extends Screen {
         graphics.centeredText(this.font, hint, this.width / 2, bannerY + 19, 0xFF8A92A0);
 
         int btnY = this.height - 30;
-        if (hudMode == HudMode.ARCHFIEND) {
+        if (isSimpleHudMode()) {
             int resetX = this.width / 2 - 86;
             int doneX = this.width / 2 + 4;
             drawBtn(graphics, resetX, btnY, 82, 20, ModLang.tr("dttdrtaddons.common.reset"), mouseX, mouseY, false);
@@ -210,7 +278,7 @@ public class MiningProfitHudEditScreen extends Screen {
         double my = click.y();
 
         int btnY = this.height - 30;
-        if (hudMode == HudMode.ARCHFIEND) {
+        if (isSimpleHudMode()) {
             int resetX = this.width / 2 - 86;
             int doneX = this.width / 2 + 4;
             if (isInside(mx, my, resetX, btnY, 82, 20)) {
@@ -307,6 +375,22 @@ public class MiningProfitHudEditScreen extends Screen {
                 cfg.archfiendProfitHudX = nx;
                 cfg.archfiendProfitHudY = ny;
             }
+            case BLAZE_SLAYER -> {
+                cfg.blazeSlayerHudX = nx;
+                cfg.blazeSlayerHudY = ny;
+            }
+            case ENDERMAN_SLAYER -> {
+                cfg.endermanSlayerHudX = nx;
+                cfg.endermanSlayerHudY = ny;
+            }
+            case SPIDER_SLAYER -> {
+                cfg.spiderSlayerHudX = nx;
+                cfg.spiderSlayerHudY = ny;
+            }
+            case WOLF_SLAYER -> {
+                cfg.wolfSlayerHudX = nx;
+                cfg.wolfSlayerHudY = ny;
+            }
             case MINING -> {
                 cfg.miningProfitHudX = nx;
                 cfg.miningProfitHudY = ny;
@@ -324,6 +408,10 @@ public class MiningProfitHudEditScreen extends Screen {
             case SCATHA -> cfg.scathaProfitHudScale = next;
             case NUCLEUS -> cfg.nucleusProfitHudScale = next;
             case ARCHFIEND -> cfg.archfiendProfitHudScale = next;
+            case BLAZE_SLAYER -> cfg.blazeSlayerHudScale = next;
+            case ENDERMAN_SLAYER -> cfg.endermanSlayerHudScale = next;
+            case SPIDER_SLAYER -> cfg.spiderSlayerHudScale = next;
+            case WOLF_SLAYER -> cfg.wolfSlayerHudScale = next;
             case MINING -> cfg.miningProfitHudScale = next;
         }
         ModConfig.save();
@@ -356,6 +444,26 @@ public class MiningProfitHudEditScreen extends Screen {
                 cfg.archfiendProfitHudX = 12;
                 cfg.archfiendProfitHudY = 140;
                 cfg.archfiendProfitHudScale = 1.0f;
+            }
+            case BLAZE_SLAYER -> {
+                cfg.blazeSlayerHudX = 150;
+                cfg.blazeSlayerHudY = 20;
+                cfg.blazeSlayerHudScale = 1.0f;
+            }
+            case ENDERMAN_SLAYER -> {
+                cfg.endermanSlayerHudX = 150;
+                cfg.endermanSlayerHudY = 52;
+                cfg.endermanSlayerHudScale = 1.0f;
+            }
+            case SPIDER_SLAYER -> {
+                cfg.spiderSlayerHudX = 150;
+                cfg.spiderSlayerHudY = 90;
+                cfg.spiderSlayerHudScale = 1.0f;
+            }
+            case WOLF_SLAYER -> {
+                cfg.wolfSlayerHudX = 150;
+                cfg.wolfSlayerHudY = 120;
+                cfg.wolfSlayerHudScale = 1.0f;
             }
             case MINING -> {
                 cfg.miningProfitHudX = 12;
