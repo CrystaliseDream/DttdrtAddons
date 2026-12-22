@@ -1,6 +1,7 @@
 package com.dttdrt.addons.mixin;
 
 import com.dttdrt.addons.features.storage.StorageOverlayManager;
+import com.dttdrt.addons.features.toolbox.SlotBindFeature;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import org.spongepowered.asm.mixin.Mixin;
@@ -18,6 +19,7 @@ public class ScreenChangeMixin {
     private Screen dttdrt$onSetScreen(Screen newScreen) {
         Minecraft mc = Minecraft.getInstance();
         Screen oldScreen = mc != null ? mc.screen : null;
+        SlotBindFeature.onScreenChanged(oldScreen, newScreen);
         Screen override = StorageOverlayManager.onScreenChange(oldScreen, newScreen);
         return override != null ? override : newScreen;
     }

@@ -32,6 +32,7 @@ import com.dttdrt.addons.features.mining.NucleusProfitFeature;
 import com.dttdrt.addons.features.mining.ScathaProfitFeature;
 import com.dttdrt.addons.features.mining.TempleWaypointFeature;
 import com.dttdrt.addons.features.nametag.NametagFeature;
+import com.dttdrt.addons.features.toolbox.SlotBindFeature;
 import com.dttdrt.addons.gui.TorusFontRenderer.Weight;
 import com.dttdrt.addons.texture.ClassicTextureRegistry;
 import com.dttdrt.addons.texture.PackDisablerIconBridge;
@@ -167,11 +168,12 @@ public class DttdrtMainScreen extends Screen {
     private static final int FIXED_SEARCH_H = 52;
     private static final int TOP_LINE_H = 3;
 
-    private static final String[] SECTIONS = new String[]{"Market", "Mining", "Combat", "Custom", "Debug", "Toolbox"};
+    private static final String[] SECTIONS = new String[]{"Market", "Mining", "Combat", "QoL", "Custom", "Debug", "Toolbox"};
     private static final String[] SECTION_LANG_KEYS = new String[]{
             "dttdrtaddons.section.market",
             "dttdrtaddons.section.mining",
             "dttdrtaddons.section.combat",
+            "dttdrtaddons.section.qol",
             "dttdrtaddons.section.custom",
             "dttdrtaddons.section.debug",
             "dttdrtaddons.section.toolbox"
@@ -211,8 +213,8 @@ public class DttdrtMainScreen extends Screen {
     // Section focus & dimming tracking
     private int activeSectionIdx = 0;
     private int lockedFocusSectionIdx = -1; // Preserved while smoothly scrolling to clicked/sidebar section
-    private final float[] sectionDimAnims = new float[]{0.0f, 0.8f, 0.8f, 0.8f, 0.8f, 0.8f};
-    private final float[] sidebarIndHeightAnims = new float[]{18.0f, 4.0f, 4.0f, 4.0f, 4.0f, 4.0f};
+    private final float[] sectionDimAnims = new float[]{0.0f, 0.8f, 0.8f, 0.8f, 0.8f, 0.8f, 0.8f};
+    private final float[] sidebarIndHeightAnims = new float[]{18.0f, 4.0f, 4.0f, 4.0f, 4.0f, 4.0f, 4.0f};
     private final int[] sectionStartY = new int[SECTIONS.length];
     private final int[] sectionScreenTop = new int[SECTIONS.length];
     private final int[] sectionScreenBot = new int[SECTIONS.length];
@@ -1326,7 +1328,14 @@ public class DttdrtMainScreen extends Screen {
                 "dttdrtaddons.combat.spider_slayer_header", "dttdrtaddons.combat.spider_slayer_hud",
                 "dttdrtaddons.combat.spider_slayer_force_nearest", "dttdrtaddons.combat.spider_slayer_edit_hud",
                 "dttdrtaddons.combat.wolf_slayer_header", "dttdrtaddons.combat.wolf_slayer_hud",
-                "dttdrtaddons.combat.wolf_slayer_force_nearest", "dttdrtaddons.combat.wolf_slayer_edit_hud");
+                "dttdrtaddons.combat.wolf_slayer_force_nearest", "dttdrtaddons.combat.wolf_slayer_edit_hud",
+                "Ragnarock", "Rag", "Axe", "Strength", "Cast", "Cancel", "Title", "Party",
+                "dttdrtaddons.combat.ragnarock_header", "dttdrtaddons.combat.ragnarock_enable",
+                "dttdrtaddons.combat.ragnarock_cast_alert", "dttdrtaddons.combat.ragnarock_cancel_alert",
+                "dttdrtaddons.combat.ragnarock_strength_msg", "dttdrtaddons.combat.ragnarock_announce_party",
+                "Wither", "Shield", "Impact", "Hyperion", "Scylla", "Astraea", "Valkyrie", "Cooldown",
+                "dttdrtaddons.combat.wither_shield_header", "dttdrtaddons.combat.wither_shield_enable",
+                "dttdrtaddons.combat.wither_shield_assume_impact", "dttdrtaddons.combat.wither_shield_edit_hud");
         if (combatMatches) {
             GuiBatchHelper.beginScope(g);
             sectionStartY[2] = curY - baseOriginY;
@@ -1560,6 +1569,94 @@ public class DttdrtMainScreen extends Screen {
                 }
             }
 
+            if (matchesFilter("Combat", "dttdrtaddons.section.combat", "Ragnarock", "Rag", "Axe",
+                    "Strength", "Cast", "Cancel", "Title", "Party",
+                    "dttdrtaddons.combat.ragnarock_header", "dttdrtaddons.combat.ragnarock_enable",
+                    "dttdrtaddons.combat.ragnarock_cast_alert", "dttdrtaddons.combat.ragnarock_cancel_alert",
+                    "dttdrtaddons.combat.ragnarock_strength_msg", "dttdrtaddons.combat.ragnarock_announce_party")) {
+                curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.combat.ragnarock_header"), viewTop, viewBottom);
+                if (matchesFilter("Combat", "dttdrtaddons.section.combat", "Ragnarock", "Rag", "Axe",
+                        "dttdrtaddons.combat.ragnarock_header", "dttdrtaddons.combat.ragnarock_enable")) {
+                    curY = drawFormCheckBox(g, 2, "ragnarock_enabled", x, curY, w,
+                            ModLang.tr("dttdrtaddons.combat.ragnarock_enable"), 0,
+                            cfg.ragnarockEnabled, v -> cfg.ragnarockEnabled = v,
+                            viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Combat", "dttdrtaddons.section.combat", "Ragnarock", "Rag", "Cast", "Title",
+                        "dttdrtaddons.combat.ragnarock_cast_alert")) {
+                    curY = drawFormCheckBox(g, 2, "ragnarock_cast_alert", x, curY, w,
+                            ModLang.tr("dttdrtaddons.combat.ragnarock_cast_alert"), 1,
+                            cfg.ragnarockCastAlert, v -> cfg.ragnarockCastAlert = v,
+                            viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Combat", "dttdrtaddons.section.combat", "Ragnarock", "Rag", "Cancel", "Title",
+                        "dttdrtaddons.combat.ragnarock_cancel_alert")) {
+                    curY = drawFormCheckBox(g, 2, "ragnarock_cancel_alert", x, curY, w,
+                            ModLang.tr("dttdrtaddons.combat.ragnarock_cancel_alert"), 1,
+                            cfg.ragnarockCancelAlert, v -> cfg.ragnarockCancelAlert = v,
+                            viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Combat", "dttdrtaddons.section.combat", "Ragnarock", "Rag", "Strength", "Chat",
+                        "dttdrtaddons.combat.ragnarock_strength_msg")) {
+                    curY = drawFormCheckBox(g, 2, "ragnarock_strength_msg", x, curY, w,
+                            ModLang.tr("dttdrtaddons.combat.ragnarock_strength_msg"), 1,
+                            cfg.ragnarockStrengthMessage, v -> cfg.ragnarockStrengthMessage = v,
+                            viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Combat", "dttdrtaddons.section.combat", "Ragnarock", "Rag", "Strength", "Party",
+                        "dttdrtaddons.combat.ragnarock_announce_party")) {
+                    curY = drawFormCheckBox(g, 2, "ragnarock_announce_party", x, curY, w,
+                            ModLang.tr("dttdrtaddons.combat.ragnarock_announce_party"), 1,
+                            cfg.ragnarockAnnounceParty, v -> cfg.ragnarockAnnounceParty = v,
+                            viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += 8;
+                }
+            }
+
+            if (matchesFilter("Combat", "dttdrtaddons.section.combat", "Wither", "Shield", "Impact",
+                    "Hyperion", "Scylla", "Astraea", "Valkyrie", "Cooldown", "HUD",
+                    "dttdrtaddons.combat.wither_shield_header", "dttdrtaddons.combat.wither_shield_enable",
+                    "dttdrtaddons.combat.wither_shield_assume_impact", "dttdrtaddons.combat.wither_shield_edit_hud")) {
+                curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.combat.wither_shield_header"), viewTop, viewBottom);
+                if (matchesFilter("Combat", "dttdrtaddons.section.combat", "Wither", "Shield", "Impact",
+                        "Hyperion", "Scylla", "Astraea", "Valkyrie", "Cooldown",
+                        "dttdrtaddons.combat.wither_shield_header", "dttdrtaddons.combat.wither_shield_enable")) {
+                    curY = drawFormCheckBox(g, 2, "wither_shield_enabled", x, curY, w,
+                            ModLang.tr("dttdrtaddons.combat.wither_shield_enable"), 0,
+                            cfg.witherShieldEnabled, v -> {
+                                cfg.witherShieldEnabled = v;
+                                if (!v) {
+                                    com.dttdrt.addons.features.combat.WitherShieldFeature.resetState();
+                                }
+                            },
+                            viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Combat", "dttdrtaddons.section.combat", "Wither", "Shield", "Impact",
+                        "dttdrtaddons.combat.wither_shield_assume_impact")) {
+                    curY = drawFormCheckBox(g, 2, "wither_shield_assume_impact", x, curY, w,
+                            ModLang.tr("dttdrtaddons.combat.wither_shield_assume_impact"), 1,
+                            cfg.witherShieldAssumeImpact, v -> cfg.witherShieldAssumeImpact = v,
+                            viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Combat", "dttdrtaddons.section.combat", "Wither", "Shield", "HUD",
+                        "dttdrtaddons.combat.wither_shield_edit_hud")) {
+                    curY = drawSettingsButtonV2(g, 2, x, curY, w, 36,
+                            ModLang.tr("dttdrtaddons.combat.wither_shield_edit_hud"),
+                            OSU_COLOUR2, viewTop, viewBottom, mouseX, mouseY, () -> {
+                                if (this.minecraft != null) {
+                                    this.minecraft.setScreen(new MiningProfitHudEditScreen(this, MiningProfitHudEditScreen.HudMode.WITHER_SHIELD));
+                                }
+                            });
+                    curY += 8;
+                }
+            }
+
             curY += 36;
             sectionScreenBot[2] = curY;
             GuiBatchHelper.endScope(g);
@@ -1572,341 +1669,202 @@ public class DttdrtMainScreen extends Screen {
         }
 
         // ==========================================
-        // Section 3: Custom
+        // Section 3: QoL
         // ==========================================
-        boolean customMatches = !searching || matchesFilter(
-                "Custom", "dttdrtaddons.section.custom", "Top", "Accent", "Line", "Color",
-                "Disable", "All", "Reset", "Panic", "Off", "dttdrtaddons.custom.disable_all_btn",
-                "Background", "Image", "Market", "Scale", "Offset", "Darken",
-                "Display", "Opacity", "Sound", "Audio", "SFX", "Effect", "Update", "Auto", "dttdrtaddons.custom.auto_update",
-                "Keybind", "Shortcut", "Hotkey", "Menu", "Settings", "Vote", "Party", "!vote", "Yes", "No",
-                "Storage", "EC", "BP", "Ender", "Chest", "Backpack", "Preview", "Overlay", "Tooltip", "Outline", "Search",
-                "Mineshaft", "Streak", "Announce", "Message",
-                "Nametag", "Distance", "Palette", "Color", "Other",
-                "Name", "Nickname", "Chroma", "Rainbow", "Bold", "Italic", "Underline", "Shader", "Speed", "Size", "Saturation", "Direction",
-                "FreeCam", "Camera", "Spectator", "Fly", "HUD",
-                "Armor", "Hide", "Helmet", "Skull", "Chestplate", "Leggings", "Boots",
-                "dttdrtaddons.custom.top_line_header", "dttdrtaddons.custom.bg_header", "dttdrtaddons.custom.display_header",
-                "dttdrtaddons.custom.keybind_header", "dttdrtaddons.custom.streak_header", "dttdrtaddons.custom.storage_header",
-                "dttdrtaddons.custom.nametag_header", "dttdrtaddons.custom.nametag_color",
-                "dttdrtaddons.custom.name_header", "dttdrtaddons.custom.chroma_header", "dttdrtaddons.custom.freecam_header",
-                "dttdrtaddons.custom.hide_armor_header");
-        if (customMatches) {
+        boolean qolMatches = !searching || matchesFilter(
+                "QoL", "dttdrtaddons.section.qol",
+                "Storage", "EC", "BP", "Ender", "Chest", "Backpack", "Preview", "Overlay", "Tooltip", "Outline", "Search", "Scroll",
+                "dttdrtaddons.custom.storage_header", "dttdrtaddons.custom.storage_enable",
+                "dttdrtaddons.custom.storage_highlight", "dttdrtaddons.custom.storage_tooltips", "dttdrtaddons.custom.storage_outline",
+                "FreeCam", "Camera", "Spectator", "Fly", "Speed", "HUD", "Keybind", "Hotkey", "Toggle",
+                "dttdrtaddons.custom.freecam_header", "dttdrtaddons.custom.freecam_key",
+                "dttdrtaddons.custom.freecam_speed", "dttdrtaddons.custom.freecam_hud",
+                "Armor", "Hide", "Helmet", "Skull", "Chestplate", "Leggings", "Boots", "Self",
+                "dttdrtaddons.custom.hide_armor_header", "dttdrtaddons.custom.hide_armor_enable", "dttdrtaddons.custom.hide_armor_self_only",
+                "dttdrtaddons.custom.hide_armor_helmet", "dttdrtaddons.custom.hide_armor_chestplate",
+                "dttdrtaddons.custom.hide_armor_leggings", "dttdrtaddons.custom.hide_armor_boots",
+                "Keybind", "Unbound", "Shift", "Fix",
+                "dttdrtaddons.toolbox.keybind_fix_header",
+                "dttdrtaddons.toolbox.block_unbound_key_trigger",
+                "Slot", "Bind", "Binding", "Inventory", "Swap", "Limit", "Once", "Click", "Hover", "Border", "Line",
+                "dttdrtaddons.toolbox.slot_bind_header",
+                "dttdrtaddons.toolbox.slot_bind_enable",
+                "dttdrtaddons.toolbox.slot_bind_once_per_open",
+                "dttdrtaddons.toolbox.slot_bind_key",
+                "dttdrtaddons.toolbox.slot_bind_show_overlay",
+                "dttdrtaddons.toolbox.slot_bind_hover_only",
+                "dttdrtaddons.toolbox.slot_bind_clear_all");
+        if (qolMatches) {
             GuiBatchHelper.beginScope(g);
             sectionStartY[3] = curY - baseOriginY;
             sectionScreenTop[3] = curY;
-            curY = drawSectionHeader(g, panelX, curY, panelW, ModLang.tr("dttdrtaddons.section.custom"),
+            curY = drawSectionHeader(g, panelX, curY, panelW, ModLang.tr("dttdrtaddons.section.qol"),
                     hadPrevSection, viewTop, viewBottom);
             hadPrevSection = true;
 
-            if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Disable", "All", "Reset", "Panic", "Off", "Keybind",
-                    "dttdrtaddons.custom.disable_all_btn")) {
-                curY = drawSettingsButtonV2(g, 3, x, curY, w, 36,
-                        ModLang.tr("dttdrtaddons.custom.disable_all_btn"),
-                        0xFFB91C1C, viewTop, viewBottom, mouseX, mouseY, () -> {
-                            FeatureManager.disableAllFeatures();
-                            OsuSoundEngine.playToggle(false);
-                        });
-                curY += 10;
-            }
-
-            if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Top", "Accent", "Line", "Color", "dttdrtaddons.custom.top_line_header")) {
-                curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.custom.top_line_header"), viewTop, viewBottom);
-                curY = renderTopLineColorRow(g, 3, x, curY, w, viewTop, viewBottom, mouseX, mouseY);
-                curY += 10;
-            }
-
-            if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Background", "Image", "Market", "Scale", "Offset", "Darken",
-                    "dttdrtaddons.custom.bg_header", "dttdrtaddons.custom.bg_darken", "dttdrtaddons.custom.bg_scale",
-                    "dttdrtaddons.custom.bg_offset_x", "dttdrtaddons.custom.bg_offset_y")) {
-                curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.custom.bg_header"), viewTop, viewBottom);
-                if (isVisible(curY, 20, viewTop, viewBottom)) {
-                    TorusFontRenderer.drawFittedString(g, Weight.REGULAR, BackgroundTextureManager.getStatusText(),
-                            x + 4, curY, w - 8, 20f, 13f, 9.5f, 13.5f, OSU_CONTENT2);
-                }
-                curY += 22;
-
-                int btnW3 = (w - 8) / 3;
-                drawSettingsButtonV2(g, 3, x, curY, btnW3, 36, ModLang.tr("dttdrtaddons.custom.bg_select"), OSU_COLOUR2,
-                        viewTop, viewBottom, mouseX, mouseY, BackgroundTextureManager::openFileExplorerAsync);
-                drawSettingsButtonV2(g, 3, x + btnW3 + 4, curY, btnW3, 36, ModLang.tr("dttdrtaddons.common.clear"), 0xFFB91C1C,
-                        viewTop, viewBottom, mouseX, mouseY, BackgroundTextureManager::clearBackground);
-                curY = drawSettingsButtonV2(g, 3, x + (btnW3 + 4) * 2, curY, w - (btnW3 + 4) * 2, 36,
-                        ModLang.tr("dttdrtaddons.custom.bg_reset_pos"), OSU_BG3, viewTop, viewBottom, mouseX, mouseY, () -> {
-                    cfg.bgScale = 1.0f;
-                    cfg.bgOffsetX = 0;
-                    cfg.bgOffsetY = 0;
-                    ModConfig.save();
-                });
-                curY += ITEM_SPACING_V2;
-
-                int pct = (int) Math.round((cfg.backgroundDarkness / 255.0) * 100.0);
-                curY = drawFormSliderBar(g, 3, 3, x, curY, w, ModLang.tr("dttdrtaddons.custom.bg_darken"), pct + "%",
-                        cfg.backgroundDarkness / 242.0, 165.0 / 242.0,
-                        cfg.backgroundDarkness == 165, viewTop, viewBottom, mouseX, mouseY, dt);
-                curY += ITEM_SPACING_V2;
-                curY = drawFormSliderBar(g, 3, 5, x, curY, w, ModLang.tr("dttdrtaddons.custom.bg_scale"), String.format("%.2fx", cfg.bgScale),
-                        (cfg.bgScale - 0.25) / 2.75, 0.75 / 2.75,
-                        Math.abs(cfg.bgScale - 1.0f) < 0.01f, viewTop, viewBottom, mouseX, mouseY, dt);
-                curY += ITEM_SPACING_V2;
-                curY = drawFormSliderBar(g, 3, 6, x, curY, w, ModLang.tr("dttdrtaddons.custom.bg_offset_x"), cfg.bgOffsetX + " px",
-                        (cfg.bgOffsetX + 300) / 600.0, 0.5,
-                        cfg.bgOffsetX == 0, viewTop, viewBottom, mouseX, mouseY, dt);
-                curY += ITEM_SPACING_V2;
-                curY = drawFormSliderBar(g, 3, 7, x, curY, w, ModLang.tr("dttdrtaddons.custom.bg_offset_y"), cfg.bgOffsetY + " px",
-                        (cfg.bgOffsetY + 300) / 600.0, 0.5,
-                        cfg.bgOffsetY == 0, viewTop, viewBottom, mouseX, mouseY, dt);
-                curY += 8;
-            }
-
-            if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Display", "Opacity", "Sound", "Audio", "SFX", "Effect",
-                    "Update", "Auto", "dttdrtaddons.custom.display_header", "dttdrtaddons.custom.ui_sounds",
-                    "dttdrtaddons.custom.auto_update", "dttdrtaddons.custom.panel_opacity")) {
-                curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.custom.display_header"), viewTop, viewBottom);
-                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Display", "Sound", "Audio", "SFX", "Effect",
-                        "dttdrtaddons.custom.display_header", "dttdrtaddons.custom.ui_sounds")) {
-                    curY = drawFormCheckBox(g, 3, "ui_sounds_enabled", x, curY, w, ModLang.tr("dttdrtaddons.custom.ui_sounds"), 0,
-                            cfg.uiSoundsEnabled, v -> cfg.uiSoundsEnabled = v, viewTop, viewBottom, mouseX, mouseY, dt);
-                    curY += ITEM_SPACING_V2;
-                }
-                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Update", "Auto", "dttdrtaddons.custom.auto_update")) {
-                    curY = drawFormCheckBox(g, 3, "auto_update_enabled", x, curY, w, ModLang.tr("dttdrtaddons.custom.auto_update"), 0,
-                            cfg.autoUpdateEnabled, v -> cfg.autoUpdateEnabled = v, viewTop, viewBottom, mouseX, mouseY, dt);
-                    curY += ITEM_SPACING_V2;
-                }
-                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Display", "Opacity", "Market Card Opacity",
-                        "dttdrtaddons.custom.display_header", "dttdrtaddons.custom.panel_opacity")) {
-                    int opPct = (int) Math.round((cfg.uiPanelOpacity / 255.0) * 100.0);
-                    curY = drawFormSliderBar(g, 3, 4, x, curY, w, ModLang.tr("dttdrtaddons.custom.panel_opacity"), opPct + "%",
-                            (cfg.uiPanelOpacity - 40) / 205.0, (215 - 40) / 205.0,
-                            cfg.uiPanelOpacity == 215, viewTop, viewBottom, mouseX, mouseY, dt);
-                }
-                curY += 10;
-            }
-
-            if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Keybind", "Shortcut", "Hotkey", "Menu", "Settings", "Open", "Quick", "Vote", "Party", "!vote", "Yes", "No",
-                    "dttdrtaddons.custom.keybind_header", "dttdrtaddons.custom.key_open_menu",
-                    "dttdrtaddons.custom.key_quick_vote", "dttdrtaddons.custom.key_quick_vote_yes", "dttdrtaddons.custom.key_quick_vote_no")) {
-                curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.custom.keybind_header"), viewTop, viewBottom);
-                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Keybind", "Shortcut", "Hotkey", "Menu", "Settings", "Open", "dttdrtaddons.custom.key_open_menu")) {
-                    curY = drawKeybindRow(g, 3, 1, x, curY, w, ModLang.tr("dttdrtaddons.custom.key_open_menu"),
-                            DttdrtAddons.getOpenMenuKeyLabel(),
-                            !DttdrtAddons.isOpenMenuKeyDefault(),
-                            viewTop, viewBottom, mouseX, mouseY);
-                    curY += ITEM_SPACING_V2;
-                }
-                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Keybind", "Shortcut", "Hotkey", "Quick", "Party", "Vote", "!vote", "dttdrtaddons.custom.key_quick_vote")) {
-                    curY = drawKeybindRow(g, 3, 2, x, curY, w, ModLang.tr("dttdrtaddons.custom.key_quick_vote"),
-                            DttdrtAddons.getQuickVoteKeyLabel(),
-                            !DttdrtAddons.isQuickVoteKeyUnbound(),
-                            viewTop, viewBottom, mouseX, mouseY);
-                    curY += ITEM_SPACING_V2;
-                }
-                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Keybind", "Shortcut", "Hotkey", "Quick", "Party", "Vote", "Yes", "y", "dttdrtaddons.custom.key_quick_vote_yes")) {
-                    curY = drawKeybindRow(g, 3, 3, x, curY, w, ModLang.tr("dttdrtaddons.custom.key_quick_vote_yes"),
-                            DttdrtAddons.getQuickVoteYesKeyLabel(),
-                            !DttdrtAddons.isQuickVoteYesKeyUnbound(),
-                            viewTop, viewBottom, mouseX, mouseY);
-                    curY += ITEM_SPACING_V2;
-                }
-                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Keybind", "Shortcut", "Hotkey", "Quick", "Party", "Vote", "No", "n", "dttdrtaddons.custom.key_quick_vote_no")) {
-                    curY = drawKeybindRow(g, 3, 4, x, curY, w, ModLang.tr("dttdrtaddons.custom.key_quick_vote_no"),
-                            DttdrtAddons.getQuickVoteNoKeyLabel(),
-                            !DttdrtAddons.isQuickVoteNoKeyUnbound(),
-                            viewTop, viewBottom, mouseX, mouseY);
-                }
-                curY += 10;
-            }
-
-            if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Mineshaft", "Streak", "Vote", "!vote", "Announce", "Message",
-                    "dttdrtaddons.custom.streak_header", "dttdrtaddons.custom.streak_enable",
-                    "dttdrtaddons.custom.streak_message", "dttdrtaddons.custom.streak_reset")) {
-                curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.custom.streak_header"), viewTop, viewBottom);
-                curY = drawFormCheckBox(g, 3, "mineshaft_streak_enabled", x, curY, w, ModLang.tr("dttdrtaddons.custom.streak_enable"), 0,
-                        cfg.mineshaftStreakEnabled, v -> cfg.mineshaftStreakEnabled = v, viewTop, viewBottom, mouseX, mouseY, dt);
-                curY += ITEM_SPACING_V2;
-
-                if (isVisible(curY, 20, viewTop, viewBottom)) {
-                    TorusFontRenderer.drawFittedString(g, Weight.REGULAR, ModLang.tr("dttdrtaddons.custom.streak_message"),
-                            x + 2, curY, w - 4, 20f, 13f, 9.5f, 13.5f, OSU_CONTENT2);
-                }
-                curY += 20;
-
-                int rstMsgW = 70;
-                int msgBoxW = w - rstMsgW - 6;
-                drawDrawerTextBox(g, 3, 8, x, curY, msgBoxW, 34, cfg.mineshaftStreakMessage,
-                        ModConfig.DEFAULT_STREAK_MESSAGE, viewTop, viewBottom, mouseX, mouseY);
-                curY = drawSettingsButtonV2(g, 3, x + msgBoxW + 6, curY, rstMsgW, 34, ModLang.tr("dttdrtaddons.common.reset"), OSU_BG3,
-                        viewTop, viewBottom, mouseX, mouseY, () -> {
-                            cfg.mineshaftStreakMessage = ModConfig.DEFAULT_STREAK_MESSAGE;
-                            ModConfig.save();
-                        });
-                curY += ITEM_SPACING_V2;
-
-                if (isVisible(curY, 30, viewTop, viewBottom)) {
-                    TorusFontRenderer.drawFittedString(g, Weight.SEMIBOLD,
-                            ModLang.tr("dttdrtaddons.custom.streak_current", cfg.mineshaftStreak),
-                            x + 2, curY, w - 120, 30f, 14f, 10f, 14.5f, COLOR_GOLD);
-                }
-                int rstCntW = 112;
-                curY = drawSettingsButtonV2(g, 3, x + w - rstCntW, curY, rstCntW, 30, ModLang.tr("dttdrtaddons.custom.streak_reset"), 0xFFB91C1C,
-                        viewTop, viewBottom, mouseX, mouseY, () -> {
-                            cfg.mineshaftStreak = 0;
-                            ModConfig.save();
-                        });
-                curY += 10;
-            }
-
-            if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Storage", "EC", "BP", "Ender", "Chest", "Backpack",
+            if (matchesFilter("QoL", "dttdrtaddons.section.qol", "Storage", "EC", "BP", "Ender", "Chest", "Backpack",
                     "Preview", "Overlay", "Tooltip", "Outline", "Search", "Scroll",
                     "dttdrtaddons.custom.storage_header", "dttdrtaddons.custom.storage_enable",
                     "dttdrtaddons.custom.storage_highlight", "dttdrtaddons.custom.storage_tooltips", "dttdrtaddons.custom.storage_outline")) {
                 curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.custom.storage_header"), viewTop, viewBottom);
-                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Storage", "EC", "BP", "Ender", "Chest", "Backpack", "Preview", "Overlay", "dttdrtaddons.custom.storage_enable")) {
+                if (matchesFilter("QoL", "dttdrtaddons.section.qol", "Storage", "EC", "BP", "Ender", "Chest", "Backpack", "Preview", "Overlay", "dttdrtaddons.custom.storage_enable")) {
                     curY = drawFormCheckBox(g, 3, "storage_overlay_enabled", x, curY, w, ModLang.tr("dttdrtaddons.custom.storage_enable"), 0,
                             cfg.storageOverlayEnabled, v -> cfg.storageOverlayEnabled = v, viewTop, viewBottom, mouseX, mouseY, dt);
                     curY += ITEM_SPACING_V2;
                 }
-                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Storage", "EC", "BP", "Search", "Highlight", "dttdrtaddons.custom.storage_highlight")) {
+                if (matchesFilter("QoL", "dttdrtaddons.section.qol", "Storage", "EC", "BP", "Search", "Highlight", "dttdrtaddons.custom.storage_highlight")) {
                     curY = drawFormCheckBox(g, 3, "storage_overlay_highlight", x, curY, w, ModLang.tr("dttdrtaddons.custom.storage_highlight"), 0,
                             cfg.storageOverlayHighlightSearch, v -> cfg.storageOverlayHighlightSearch = v, viewTop, viewBottom, mouseX, mouseY, dt);
                     curY += ITEM_SPACING_V2;
                 }
-                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Storage", "EC", "BP", "Tooltip", "Inactive", "dttdrtaddons.custom.storage_tooltips")) {
+                if (matchesFilter("QoL", "dttdrtaddons.section.qol", "Storage", "EC", "BP", "Tooltip", "Inactive", "dttdrtaddons.custom.storage_tooltips")) {
                     curY = drawFormCheckBox(g, 3, "storage_overlay_tooltips", x, curY, w, ModLang.tr("dttdrtaddons.custom.storage_tooltips"), 0,
                             cfg.storageOverlayShowInactiveTooltips, v -> cfg.storageOverlayShowInactiveTooltips = v, viewTop, viewBottom, mouseX, mouseY, dt);
                     curY += ITEM_SPACING_V2;
                 }
-                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Storage", "EC", "BP", "Outline", "Active", "dttdrtaddons.custom.storage_outline")) {
+                if (matchesFilter("QoL", "dttdrtaddons.section.qol", "Storage", "EC", "BP", "Outline", "Active", "dttdrtaddons.custom.storage_outline")) {
                     curY = drawFormCheckBox(g, 3, "storage_overlay_outline", x, curY, w, ModLang.tr("dttdrtaddons.custom.storage_outline"), 0,
                             cfg.storageOverlayOutlineActivePage, v -> cfg.storageOverlayOutlineActivePage = v, viewTop, viewBottom, mouseX, mouseY, dt);
                 }
                 curY += 10;
             }
 
-            if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Nametag", "Distance", "Palette", "Color", "Other",
-                    "dttdrtaddons.custom.nametag_header", "dttdrtaddons.custom.nametag_enable",
-                    "dttdrtaddons.custom.nametag_distance", "dttdrtaddons.custom.nametag_color")) {
-                curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.custom.nametag_header"), viewTop, viewBottom);
-                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Nametag", "dttdrtaddons.custom.nametag_enable")) {
-                    curY = drawFormCheckBox(g, 3, "nametag_enabled", x, curY, w, ModLang.tr("dttdrtaddons.custom.nametag_enable"), 0,
-                            cfg.nametagEnabled, v -> cfg.nametagEnabled = v, viewTop, viewBottom, mouseX, mouseY, dt);
-                    curY += ITEM_SPACING_V2;
-                }
-                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Nametag", "Distance", "dttdrtaddons.custom.nametag_distance")) {
-                    curY = drawFormCheckBox(g, 3, "nametag_show_distance", x, curY, w, ModLang.tr("dttdrtaddons.custom.nametag_distance"), 0,
-                            cfg.nametagShowDistance, v -> cfg.nametagShowDistance = v, viewTop, viewBottom, mouseX, mouseY, dt);
-                    curY += ITEM_SPACING_V2;
-                }
-                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Nametag", "Palette", "Color", "dttdrtaddons.custom.nametag_color")) {
-                    curY = renderNametagColorPalette(g, 3, x, curY, w, viewTop, viewBottom, mouseX, mouseY);
-                }
-                curY += 10;
-            }
-
-            if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Name", "Nickname", "Color", "Chroma", "Rainbow",
-                    "Bold", "Italic", "Underline", "Visual",
-                    "dttdrtaddons.custom.name_header", "dttdrtaddons.custom.name_enable",
-                    "dttdrtaddons.custom.name_input_label", "dttdrtaddons.custom.name_visual_title")) {
-                curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.custom.name_header"), viewTop, viewBottom);
-                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Name", "Nickname", "dttdrtaddons.custom.name_enable")) {
-                    curY = drawFormCheckBox(g, 3, "custom_name_enabled", x, curY, w, ModLang.tr("dttdrtaddons.custom.name_enable"), 0,
-                            cfg.customNameEnabled, v -> cfg.customNameEnabled = v, viewTop, viewBottom, mouseX, mouseY, dt);
-                    curY += ITEM_SPACING_V2;
-                }
-                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Name", "Nickname", "Input",
-                        "dttdrtaddons.custom.name_input_label")) {
-                    if (isVisible(curY, 20, viewTop, viewBottom)) {
-                        TorusFontRenderer.drawFittedString(g, Weight.REGULAR, ModLang.tr("dttdrtaddons.custom.name_input_label"),
-                                x + 2, curY, w - 4, 20f, 13f, 9.5f, 13.5f, OSU_CONTENT2);
-                    }
-                    curY += 20;
-
-                    int rstNameW = 70;
-                    int nameBoxW = w - rstNameW - 6;
-                    drawDrawerTextBox(g, 3, 9, x, curY, nameBoxW, 34, cfg.customNameText,
-                            ModLang.tr("dttdrtaddons.custom.name_placeholder"), viewTop, viewBottom, mouseX, mouseY);
-                    curY = drawSettingsButtonV2(g, 3, x + nameBoxW + 6, curY, rstNameW, 34, ModLang.tr("dttdrtaddons.common.reset"), OSU_BG3,
-                            viewTop, viewBottom, mouseX, mouseY, () -> {
-                                cfg.customNameText = "";
-                                ModConfig.save();
-                            });
-                    curY += ITEM_SPACING_V2;
-                }
-                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Name", "Nickname", "Color", "Chroma", "Rainbow",
-                        "Bold", "Italic", "Underline", "Visual", "dttdrtaddons.custom.name_visual_title")) {
-                    curY = renderCustomNameVisualCard(g, 3, x, curY, w, viewTop, viewBottom, mouseX, mouseY);
-                }
-                curY += 10;
-            }
-
-            if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Chroma", "Rainbow", "Shader", "Speed", "Size",
-                    "Saturation", "Direction", "§z",
-                    "dttdrtaddons.custom.chroma_header", "dttdrtaddons.custom.chroma_enable",
-                    "dttdrtaddons.custom.chroma_speed", "dttdrtaddons.custom.chroma_size",
-                    "dttdrtaddons.custom.chroma_saturation", "dttdrtaddons.custom.chroma_direction")) {
-                curY = renderChromaSection(g, 3, x, curY, w, viewTop, viewBottom, mouseX, mouseY, dt);
-                curY += 10;
-            }
-
-            if (matchesFilter("Custom", "dttdrtaddons.section.custom", "FreeCam", "Camera", "Spectator", "Fly", "Speed", "HUD", "Keybind", "Hotkey", "Toggle",
+            if (matchesFilter("QoL", "dttdrtaddons.section.qol", "FreeCam", "Camera", "Spectator", "Fly", "Speed", "HUD", "Keybind", "Hotkey", "Toggle",
                     "dttdrtaddons.custom.freecam_header", "dttdrtaddons.custom.freecam_key",
                     "dttdrtaddons.custom.freecam_speed", "dttdrtaddons.custom.freecam_hud")) {
                 curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.custom.freecam_header"), viewTop, viewBottom);
-                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "FreeCam", "Camera", "Spectator", "Keybind", "Hotkey", "Toggle", "dttdrtaddons.custom.freecam_key")) {
+                if (matchesFilter("QoL", "dttdrtaddons.section.qol", "FreeCam", "Camera", "Spectator", "Keybind", "Hotkey", "Toggle", "dttdrtaddons.custom.freecam_key")) {
                     curY = drawKeybindRow(g, 3, 6, x, curY, w, ModLang.tr("dttdrtaddons.custom.freecam_key"),
                             DttdrtAddons.getFreecamKeyLabel(),
                             !DttdrtAddons.isFreecamKeyUnbound(),
                             viewTop, viewBottom, mouseX, mouseY);
                     curY += ITEM_SPACING_V2;
                 }
-                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "FreeCam", "Camera", "Fly", "Speed", "dttdrtaddons.custom.freecam_speed")) {
+                if (matchesFilter("QoL", "dttdrtaddons.section.qol", "FreeCam", "Camera", "Fly", "Speed", "dttdrtaddons.custom.freecam_speed")) {
                     curY = drawFormSliderBar(g, 3, 9, x, curY, w, ModLang.tr("dttdrtaddons.custom.freecam_speed"),
                             String.format(Locale.ROOT, "%.2fx", cfg.freecamSpeed),
                             (cfg.freecamSpeed - 0.25) / 5.75, (1.50 - 0.25) / 5.75,
                             Math.abs(cfg.freecamSpeed - 1.50f) < 0.01f, viewTop, viewBottom, mouseX, mouseY, dt);
                     curY += ITEM_SPACING_V2;
                 }
-                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "FreeCam", "Camera", "HUD", "dttdrtaddons.custom.freecam_hud")) {
+                if (matchesFilter("QoL", "dttdrtaddons.section.qol", "FreeCam", "Camera", "HUD", "dttdrtaddons.custom.freecam_hud")) {
                     curY = drawFormCheckBox(g, 3, "freecam_show_hud", x, curY, w, ModLang.tr("dttdrtaddons.custom.freecam_hud"), 0,
                             cfg.freecamShowHud, v -> cfg.freecamShowHud = v, viewTop, viewBottom, mouseX, mouseY, dt);
                 }
                 curY += 10;
             }
 
-            if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Armor", "Hide", "Helmet", "Skull", "Chestplate", "Leggings", "Boots", "Self",
+            if (matchesFilter("QoL", "dttdrtaddons.section.qol", "Armor", "Hide", "Helmet", "Skull", "Chestplate", "Leggings", "Boots", "Self",
                     "dttdrtaddons.custom.hide_armor_header", "dttdrtaddons.custom.hide_armor_enable", "dttdrtaddons.custom.hide_armor_self_only",
                     "dttdrtaddons.custom.hide_armor_helmet", "dttdrtaddons.custom.hide_armor_chestplate",
                     "dttdrtaddons.custom.hide_armor_leggings", "dttdrtaddons.custom.hide_armor_boots")) {
                 curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.custom.hide_armor_header"), viewTop, viewBottom);
-                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Armor", "Hide", "dttdrtaddons.custom.hide_armor_enable")) {
+                if (matchesFilter("QoL", "dttdrtaddons.section.qol", "Armor", "Hide", "dttdrtaddons.custom.hide_armor_enable")) {
                     curY = drawFormCheckBox(g, 3, "hide_armor_enabled", x, curY, w, ModLang.tr("dttdrtaddons.custom.hide_armor_enable"), 0,
                             cfg.hideArmorEnabled, v -> cfg.hideArmorEnabled = v, viewTop, viewBottom, mouseX, mouseY, dt);
                     curY += ITEM_SPACING_V2;
                 }
-                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Armor", "Hide", "Self", "dttdrtaddons.custom.hide_armor_self_only")) {
+                if (matchesFilter("QoL", "dttdrtaddons.section.qol", "Armor", "Hide", "Self", "dttdrtaddons.custom.hide_armor_self_only")) {
                     curY = drawFormCheckBox(g, 3, "hide_armor_self_only", x, curY, w, ModLang.tr("dttdrtaddons.custom.hide_armor_self_only"), 0,
                             cfg.hideArmorSelfOnly, v -> cfg.hideArmorSelfOnly = v, viewTop, viewBottom, mouseX, mouseY, dt);
                     curY += ITEM_SPACING_V2;
                 }
-                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Armor", "Hide", "Helmet", "Skull", "dttdrtaddons.custom.hide_armor_helmet")) {
+                if (matchesFilter("QoL", "dttdrtaddons.section.qol", "Armor", "Hide", "Helmet", "Skull", "dttdrtaddons.custom.hide_armor_helmet")) {
                     curY = drawFormCheckBox(g, 3, "hide_armor_helmet", x, curY, w, ModLang.tr("dttdrtaddons.custom.hide_armor_helmet"), 0,
                             cfg.hideArmorHelmet, v -> cfg.hideArmorHelmet = v, viewTop, viewBottom, mouseX, mouseY, dt);
                     curY += ITEM_SPACING_V2;
                 }
-                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Armor", "Hide", "Chestplate", "dttdrtaddons.custom.hide_armor_chestplate")) {
+                if (matchesFilter("QoL", "dttdrtaddons.section.qol", "Armor", "Hide", "Chestplate", "dttdrtaddons.custom.hide_armor_chestplate")) {
                     curY = drawFormCheckBox(g, 3, "hide_armor_chestplate", x, curY, w, ModLang.tr("dttdrtaddons.custom.hide_armor_chestplate"), 0,
                             cfg.hideArmorChestplate, v -> cfg.hideArmorChestplate = v, viewTop, viewBottom, mouseX, mouseY, dt);
                     curY += ITEM_SPACING_V2;
                 }
-                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Armor", "Hide", "Leggings", "dttdrtaddons.custom.hide_armor_leggings")) {
+                if (matchesFilter("QoL", "dttdrtaddons.section.qol", "Armor", "Hide", "Leggings", "dttdrtaddons.custom.hide_armor_leggings")) {
                     curY = drawFormCheckBox(g, 3, "hide_armor_leggings", x, curY, w, ModLang.tr("dttdrtaddons.custom.hide_armor_leggings"), 0,
                             cfg.hideArmorLeggings, v -> cfg.hideArmorLeggings = v, viewTop, viewBottom, mouseX, mouseY, dt);
                     curY += ITEM_SPACING_V2;
                 }
-                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Armor", "Hide", "Boots", "dttdrtaddons.custom.hide_armor_boots")) {
+                if (matchesFilter("QoL", "dttdrtaddons.section.qol", "Armor", "Hide", "Boots", "dttdrtaddons.custom.hide_armor_boots")) {
                     curY = drawFormCheckBox(g, 3, "hide_armor_boots", x, curY, w, ModLang.tr("dttdrtaddons.custom.hide_armor_boots"), 0,
                             cfg.hideArmorBoots, v -> cfg.hideArmorBoots = v, viewTop, viewBottom, mouseX, mouseY, dt);
+                }
+                curY += 10;
+            }
+
+            if (matchesFilter("QoL", "dttdrtaddons.section.qol", "Keybind", "Unbound",
+                    "Shift", "Fix",
+                    "dttdrtaddons.toolbox.keybind_fix_header",
+                    "dttdrtaddons.toolbox.block_unbound_key_trigger")) {
+                curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.toolbox.keybind_fix_header"), viewTop, viewBottom);
+                if (matchesFilter("QoL", "dttdrtaddons.section.qol", "Keybind", "Unbound",
+                        "Shift", "Fix", "dttdrtaddons.toolbox.block_unbound_key_trigger")) {
+                    curY = drawFormCheckBox(g, 3, "block_unbound_key_trigger", x, curY, w,
+                            ModLang.tr("dttdrtaddons.toolbox.block_unbound_key_trigger"), 0,
+                            cfg.blockUnboundKeyTrigger, v -> cfg.blockUnboundKeyTrigger = v,
+                            viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                curY += 4;
+            }
+
+            if (matchesFilter("QoL", "dttdrtaddons.section.qol", "Slot", "Bind", "Binding",
+                    "Inventory", "Swap", "Limit", "Once", "Click", "Hover", "Border", "Line",
+                    "dttdrtaddons.toolbox.slot_bind_header",
+                    "dttdrtaddons.toolbox.slot_bind_enable",
+                    "dttdrtaddons.toolbox.slot_bind_once_per_open",
+                    "dttdrtaddons.toolbox.slot_bind_key",
+                    "dttdrtaddons.toolbox.slot_bind_show_overlay",
+                    "dttdrtaddons.toolbox.slot_bind_hover_only",
+                    "dttdrtaddons.toolbox.slot_bind_clear_all")) {
+                curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.toolbox.slot_bind_header"), viewTop, viewBottom);
+                if (matchesFilter("QoL", "dttdrtaddons.section.qol", "Slot", "Bind", "Binding",
+                        "dttdrtaddons.toolbox.slot_bind_enable")) {
+                    curY = drawFormCheckBox(g, 3, "slot_bind_enabled", x, curY, w,
+                            ModLang.tr("dttdrtaddons.toolbox.slot_bind_enable"), 0,
+                            cfg.slotBindEnabled, v -> cfg.slotBindEnabled = v,
+                            viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("QoL", "dttdrtaddons.section.qol", "Slot", "Bind", "Limit", "Once", "Click",
+                        "dttdrtaddons.toolbox.slot_bind_once_per_open")) {
+                    curY = drawFormCheckBox(g, 3, "slot_bind_once_per_open", x, curY, w,
+                            ModLang.tr("dttdrtaddons.toolbox.slot_bind_once_per_open"), 1,
+                            cfg.slotBindOncePerOpen, v -> cfg.slotBindOncePerOpen = v,
+                            viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("QoL", "dttdrtaddons.section.qol", "Slot", "Bind", "Key", "Hotkey",
+                        "dttdrtaddons.toolbox.slot_bind_key")) {
+                    curY = drawKeybindRow(g, 3, 8, x, curY, w,
+                            ModLang.tr("dttdrtaddons.toolbox.slot_bind_key"),
+                            DttdrtAddons.getSlotBindKeyLabel(),
+                            !DttdrtAddons.isSlotBindKeyDefault(),
+                            viewTop, viewBottom, mouseX, mouseY);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("QoL", "dttdrtaddons.section.qol", "Slot", "Bind", "Border", "Line",
+                        "dttdrtaddons.toolbox.slot_bind_show_overlay")) {
+                    curY = drawFormCheckBox(g, 3, "slot_bind_show_overlay", x, curY, w,
+                            ModLang.tr("dttdrtaddons.toolbox.slot_bind_show_overlay"), 1,
+                            cfg.slotBindShowOverlay, v -> cfg.slotBindShowOverlay = v,
+                            viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("QoL", "dttdrtaddons.section.qol", "Slot", "Bind", "Hover",
+                        "dttdrtaddons.toolbox.slot_bind_hover_only")) {
+                    curY = drawFormCheckBox(g, 3, "slot_bind_hover_only", x, curY, w,
+                            ModLang.tr("dttdrtaddons.toolbox.slot_bind_hover_only"), 1,
+                            cfg.slotBindHoverOnly, v -> cfg.slotBindHoverOnly = v,
+                            viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("QoL", "dttdrtaddons.section.qol", "Slot", "Bind", "Clear",
+                        "dttdrtaddons.toolbox.slot_bind_clear_all")) {
+                    curY = drawSettingsButtonV2(g, 3, x, curY, w, 34,
+                            ModLang.tr("dttdrtaddons.toolbox.slot_bind_clear_all"),
+                            0xFFB91C1C, viewTop, viewBottom, mouseX, mouseY,
+                            SlotBindFeature::clearAllBindings);
+                    curY += 8;
                 }
             }
 
@@ -1922,21 +1880,272 @@ public class DttdrtMainScreen extends Screen {
         }
 
         // ==========================================
-        // Section 4 (Always Last, Below Custom): Debug
+        // Section 4: Custom
         // ==========================================
-        boolean debugMatches = !searching || matchesFilter(
-                "Debug", "dttdrtaddons.section.debug", "Log", "Logs", "Copy", "Clipboard", "Error", "FreeCam", "Console", "Diagnostic",
-                "Update", "Check", "dttdrtaddons.debug.copy_mod_logs", "dttdrtaddons.debug.copy_error_summary",
-                "dttdrtaddons.debug.clear_logs", "dttdrtaddons.debug.check_updates");
-        if (debugMatches) {
+        boolean customMatches = !searching || matchesFilter(
+                "Custom", "dttdrtaddons.section.custom", "Top", "Accent", "Line", "Color",
+                "Disable", "All", "Reset", "Panic", "Off", "dttdrtaddons.custom.disable_all_btn",
+                "Background", "Image", "Market", "Scale", "Offset", "Darken",
+                "Display", "Opacity", "Sound", "Audio", "SFX", "Effect", "Update", "Auto", "dttdrtaddons.custom.auto_update",
+                "Keybind", "Shortcut", "Hotkey", "Menu", "Settings", "Vote", "Party", "!vote", "Yes", "No",
+                "Mineshaft", "Streak", "Announce", "Message",
+                "Nametag", "Distance", "Palette", "Color", "Other",
+                "Name", "Nickname", "Chroma", "Rainbow", "Bold", "Italic", "Underline", "Shader", "Speed", "Size", "Saturation", "Direction",
+                "dttdrtaddons.custom.top_line_header", "dttdrtaddons.custom.bg_header", "dttdrtaddons.custom.display_header",
+                "dttdrtaddons.custom.keybind_header", "dttdrtaddons.custom.streak_header",
+                "dttdrtaddons.custom.nametag_header", "dttdrtaddons.custom.nametag_color",
+                "dttdrtaddons.custom.name_header", "dttdrtaddons.custom.chroma_header",
+                "Health", "Heart", "HP", "Score", "Below", "Hide", "Self",
+                "dttdrtaddons.custom.hide_self_health_tag_header",
+                "dttdrtaddons.custom.hide_self_health_tag_enable");
+        if (customMatches) {
             GuiBatchHelper.beginScope(g);
             sectionStartY[4] = curY - baseOriginY;
             sectionScreenTop[4] = curY;
-            curY = drawSectionHeader(g, panelX, curY, panelW, ModLang.tr("dttdrtaddons.section.debug"),
+            curY = drawSectionHeader(g, panelX, curY, panelW, ModLang.tr("dttdrtaddons.section.custom"),
                     hadPrevSection, viewTop, viewBottom);
             hadPrevSection = true;
 
-            curY = renderDebugSectionBody(g, 4, x, curY, w, viewTop, viewBottom, mouseX, mouseY);
+            if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Disable", "All", "Reset", "Panic", "Off", "Keybind",
+                    "dttdrtaddons.custom.disable_all_btn")) {
+                curY = drawSettingsButtonV2(g, 4, x, curY, w, 36,
+                        ModLang.tr("dttdrtaddons.custom.disable_all_btn"),
+                        0xFFB91C1C, viewTop, viewBottom, mouseX, mouseY, () -> {
+                            FeatureManager.disableAllFeatures();
+                            OsuSoundEngine.playToggle(false);
+                        });
+                curY += 10;
+            }
+
+            if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Top", "Accent", "Line", "Color", "dttdrtaddons.custom.top_line_header")) {
+                curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.custom.top_line_header"), viewTop, viewBottom);
+                curY = renderTopLineColorRow(g, 4, x, curY, w, viewTop, viewBottom, mouseX, mouseY);
+                curY += 10;
+            }
+
+            if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Background", "Image", "Market", "Scale", "Offset", "Darken",
+                    "dttdrtaddons.custom.bg_header", "dttdrtaddons.custom.bg_darken", "dttdrtaddons.custom.bg_scale",
+                    "dttdrtaddons.custom.bg_offset_x", "dttdrtaddons.custom.bg_offset_y")) {
+                curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.custom.bg_header"), viewTop, viewBottom);
+                if (isVisible(curY, 20, viewTop, viewBottom)) {
+                    TorusFontRenderer.drawFittedString(g, Weight.REGULAR, BackgroundTextureManager.getStatusText(),
+                            x + 4, curY, w - 8, 20f, 13f, 9.5f, 13.5f, OSU_CONTENT2);
+                }
+                curY += 22;
+
+                int btnW3 = (w - 8) / 3;
+                drawSettingsButtonV2(g, 4, x, curY, btnW3, 36, ModLang.tr("dttdrtaddons.custom.bg_select"), OSU_COLOUR2,
+                        viewTop, viewBottom, mouseX, mouseY, BackgroundTextureManager::openFileExplorerAsync);
+                drawSettingsButtonV2(g, 4, x + btnW3 + 4, curY, btnW3, 36, ModLang.tr("dttdrtaddons.common.clear"), 0xFFB91C1C,
+                        viewTop, viewBottom, mouseX, mouseY, BackgroundTextureManager::clearBackground);
+                curY = drawSettingsButtonV2(g, 4, x + (btnW3 + 4) * 2, curY, w - (btnW3 + 4) * 2, 36,
+                        ModLang.tr("dttdrtaddons.custom.bg_reset_pos"), OSU_BG3, viewTop, viewBottom, mouseX, mouseY, () -> {
+                    cfg.bgScale = 1.0f;
+                    cfg.bgOffsetX = 0;
+                    cfg.bgOffsetY = 0;
+                    ModConfig.save();
+                });
+                curY += ITEM_SPACING_V2;
+
+                int pct = (int) Math.round((cfg.backgroundDarkness / 255.0) * 100.0);
+                curY = drawFormSliderBar(g, 4, 3, x, curY, w, ModLang.tr("dttdrtaddons.custom.bg_darken"), pct + "%",
+                        cfg.backgroundDarkness / 242.0, 165.0 / 242.0,
+                        cfg.backgroundDarkness == 165, viewTop, viewBottom, mouseX, mouseY, dt);
+                curY += ITEM_SPACING_V2;
+                curY = drawFormSliderBar(g, 4, 5, x, curY, w, ModLang.tr("dttdrtaddons.custom.bg_scale"), String.format("%.2fx", cfg.bgScale),
+                        (cfg.bgScale - 0.25) / 2.75, 0.75 / 2.75,
+                        Math.abs(cfg.bgScale - 1.0f) < 0.01f, viewTop, viewBottom, mouseX, mouseY, dt);
+                curY += ITEM_SPACING_V2;
+                curY = drawFormSliderBar(g, 4, 6, x, curY, w, ModLang.tr("dttdrtaddons.custom.bg_offset_x"), cfg.bgOffsetX + " px",
+                        (cfg.bgOffsetX + 300) / 600.0, 0.5,
+                        cfg.bgOffsetX == 0, viewTop, viewBottom, mouseX, mouseY, dt);
+                curY += ITEM_SPACING_V2;
+                curY = drawFormSliderBar(g, 4, 7, x, curY, w, ModLang.tr("dttdrtaddons.custom.bg_offset_y"), cfg.bgOffsetY + " px",
+                        (cfg.bgOffsetY + 300) / 600.0, 0.5,
+                        cfg.bgOffsetY == 0, viewTop, viewBottom, mouseX, mouseY, dt);
+                curY += 8;
+            }
+
+            if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Display", "Opacity", "Sound", "Audio", "SFX", "Effect",
+                    "Update", "Auto", "dttdrtaddons.custom.display_header", "dttdrtaddons.custom.ui_sounds",
+                    "dttdrtaddons.custom.auto_update", "dttdrtaddons.custom.panel_opacity")) {
+                curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.custom.display_header"), viewTop, viewBottom);
+                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Display", "Sound", "Audio", "SFX", "Effect",
+                        "dttdrtaddons.custom.display_header", "dttdrtaddons.custom.ui_sounds")) {
+                    curY = drawFormCheckBox(g, 4, "ui_sounds_enabled", x, curY, w, ModLang.tr("dttdrtaddons.custom.ui_sounds"), 0,
+                            cfg.uiSoundsEnabled, v -> cfg.uiSoundsEnabled = v, viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Update", "Auto", "dttdrtaddons.custom.auto_update")) {
+                    curY = drawFormCheckBox(g, 4, "auto_update_enabled", x, curY, w, ModLang.tr("dttdrtaddons.custom.auto_update"), 0,
+                            cfg.autoUpdateEnabled, v -> cfg.autoUpdateEnabled = v, viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Display", "Opacity", "Market Card Opacity",
+                        "dttdrtaddons.custom.display_header", "dttdrtaddons.custom.panel_opacity")) {
+                    int opPct = (int) Math.round((cfg.uiPanelOpacity / 255.0) * 100.0);
+                    curY = drawFormSliderBar(g, 4, 4, x, curY, w, ModLang.tr("dttdrtaddons.custom.panel_opacity"), opPct + "%",
+                            (cfg.uiPanelOpacity - 40) / 205.0, (215 - 40) / 205.0,
+                            cfg.uiPanelOpacity == 215, viewTop, viewBottom, mouseX, mouseY, dt);
+                }
+                curY += 10;
+            }
+
+            if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Keybind", "Shortcut", "Hotkey", "Menu", "Settings", "Open", "Quick", "Vote", "Party", "!vote", "Yes", "No",
+                    "dttdrtaddons.custom.keybind_header", "dttdrtaddons.custom.key_open_menu",
+                    "dttdrtaddons.custom.key_quick_vote", "dttdrtaddons.custom.key_quick_vote_yes", "dttdrtaddons.custom.key_quick_vote_no")) {
+                curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.custom.keybind_header"), viewTop, viewBottom);
+                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Keybind", "Shortcut", "Hotkey", "Menu", "Settings", "Open", "dttdrtaddons.custom.key_open_menu")) {
+                    curY = drawKeybindRow(g, 4, 1, x, curY, w, ModLang.tr("dttdrtaddons.custom.key_open_menu"),
+                            DttdrtAddons.getOpenMenuKeyLabel(),
+                            !DttdrtAddons.isOpenMenuKeyDefault(),
+                            viewTop, viewBottom, mouseX, mouseY);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Keybind", "Shortcut", "Hotkey", "Quick", "Party", "Vote", "!vote", "dttdrtaddons.custom.key_quick_vote")) {
+                    curY = drawKeybindRow(g, 4, 2, x, curY, w, ModLang.tr("dttdrtaddons.custom.key_quick_vote"),
+                            DttdrtAddons.getQuickVoteKeyLabel(),
+                            !DttdrtAddons.isQuickVoteKeyUnbound(),
+                            viewTop, viewBottom, mouseX, mouseY);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Keybind", "Shortcut", "Hotkey", "Quick", "Party", "Vote", "Yes", "y", "dttdrtaddons.custom.key_quick_vote_yes")) {
+                    curY = drawKeybindRow(g, 4, 3, x, curY, w, ModLang.tr("dttdrtaddons.custom.key_quick_vote_yes"),
+                            DttdrtAddons.getQuickVoteYesKeyLabel(),
+                            !DttdrtAddons.isQuickVoteYesKeyUnbound(),
+                            viewTop, viewBottom, mouseX, mouseY);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Keybind", "Shortcut", "Hotkey", "Quick", "Party", "Vote", "No", "n", "dttdrtaddons.custom.key_quick_vote_no")) {
+                    curY = drawKeybindRow(g, 4, 4, x, curY, w, ModLang.tr("dttdrtaddons.custom.key_quick_vote_no"),
+                            DttdrtAddons.getQuickVoteNoKeyLabel(),
+                            !DttdrtAddons.isQuickVoteNoKeyUnbound(),
+                            viewTop, viewBottom, mouseX, mouseY);
+                }
+                curY += 10;
+            }
+
+            if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Mineshaft", "Streak", "Vote", "!vote", "Announce", "Message",
+                    "dttdrtaddons.custom.streak_header", "dttdrtaddons.custom.streak_enable",
+                    "dttdrtaddons.custom.streak_message", "dttdrtaddons.custom.streak_reset")) {
+                curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.custom.streak_header"), viewTop, viewBottom);
+                curY = drawFormCheckBox(g, 4, "mineshaft_streak_enabled", x, curY, w, ModLang.tr("dttdrtaddons.custom.streak_enable"), 0,
+                        cfg.mineshaftStreakEnabled, v -> cfg.mineshaftStreakEnabled = v, viewTop, viewBottom, mouseX, mouseY, dt);
+                curY += ITEM_SPACING_V2;
+
+                if (isVisible(curY, 20, viewTop, viewBottom)) {
+                    TorusFontRenderer.drawFittedString(g, Weight.REGULAR, ModLang.tr("dttdrtaddons.custom.streak_message"),
+                            x + 2, curY, w - 4, 20f, 13f, 9.5f, 13.5f, OSU_CONTENT2);
+                }
+                curY += 20;
+
+                int rstMsgW = 70;
+                int msgBoxW = w - rstMsgW - 6;
+                drawDrawerTextBox(g, 4, 8, x, curY, msgBoxW, 34, cfg.mineshaftStreakMessage,
+                        ModConfig.DEFAULT_STREAK_MESSAGE, viewTop, viewBottom, mouseX, mouseY);
+                curY = drawSettingsButtonV2(g, 4, x + msgBoxW + 6, curY, rstMsgW, 34, ModLang.tr("dttdrtaddons.common.reset"), OSU_BG3,
+                        viewTop, viewBottom, mouseX, mouseY, () -> {
+                            cfg.mineshaftStreakMessage = ModConfig.DEFAULT_STREAK_MESSAGE;
+                            ModConfig.save();
+                        });
+                curY += ITEM_SPACING_V2;
+
+                if (isVisible(curY, 30, viewTop, viewBottom)) {
+                    TorusFontRenderer.drawFittedString(g, Weight.SEMIBOLD,
+                            ModLang.tr("dttdrtaddons.custom.streak_current", cfg.mineshaftStreak),
+                            x + 2, curY, w - 120, 30f, 14f, 10f, 14.5f, COLOR_GOLD);
+                }
+                int rstCntW = 112;
+                curY = drawSettingsButtonV2(g, 4, x + w - rstCntW, curY, rstCntW, 30, ModLang.tr("dttdrtaddons.custom.streak_reset"), 0xFFB91C1C,
+                        viewTop, viewBottom, mouseX, mouseY, () -> {
+                            cfg.mineshaftStreak = 0;
+                            ModConfig.save();
+                        });
+                curY += 10;
+            }
+
+            if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Nametag", "Distance", "Palette", "Color", "Other",
+                    "dttdrtaddons.custom.nametag_header", "dttdrtaddons.custom.nametag_enable",
+                    "dttdrtaddons.custom.nametag_distance", "dttdrtaddons.custom.nametag_color")) {
+                curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.custom.nametag_header"), viewTop, viewBottom);
+                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Nametag", "dttdrtaddons.custom.nametag_enable")) {
+                    curY = drawFormCheckBox(g, 4, "nametag_enabled", x, curY, w, ModLang.tr("dttdrtaddons.custom.nametag_enable"), 0,
+                            cfg.nametagEnabled, v -> cfg.nametagEnabled = v, viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Nametag", "Distance", "dttdrtaddons.custom.nametag_distance")) {
+                    curY = drawFormCheckBox(g, 4, "nametag_show_distance", x, curY, w, ModLang.tr("dttdrtaddons.custom.nametag_distance"), 0,
+                            cfg.nametagShowDistance, v -> cfg.nametagShowDistance = v, viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Nametag", "Palette", "Color", "dttdrtaddons.custom.nametag_color")) {
+                    curY = renderNametagColorPalette(g, 4, x, curY, w, viewTop, viewBottom, mouseX, mouseY);
+                }
+                curY += 10;
+            }
+
+            if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Name", "Nickname", "Color", "Chroma", "Rainbow",
+                    "Bold", "Italic", "Underline", "Visual",
+                    "dttdrtaddons.custom.name_header", "dttdrtaddons.custom.name_enable",
+                    "dttdrtaddons.custom.name_input_label", "dttdrtaddons.custom.name_visual_title")) {
+                curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.custom.name_header"), viewTop, viewBottom);
+                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Name", "Nickname", "dttdrtaddons.custom.name_enable")) {
+                    curY = drawFormCheckBox(g, 4, "custom_name_enabled", x, curY, w, ModLang.tr("dttdrtaddons.custom.name_enable"), 0,
+                            cfg.customNameEnabled, v -> cfg.customNameEnabled = v, viewTop, viewBottom, mouseX, mouseY, dt);
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Name", "Nickname", "Input",
+                        "dttdrtaddons.custom.name_input_label")) {
+                    if (isVisible(curY, 20, viewTop, viewBottom)) {
+                        TorusFontRenderer.drawFittedString(g, Weight.REGULAR, ModLang.tr("dttdrtaddons.custom.name_input_label"),
+                                x + 2, curY, w - 4, 20f, 13f, 9.5f, 13.5f, OSU_CONTENT2);
+                    }
+                    curY += 20;
+
+                    int rstNameW = 70;
+                    int nameBoxW = w - rstNameW - 6;
+                    drawDrawerTextBox(g, 4, 9, x, curY, nameBoxW, 34, cfg.customNameText,
+                            ModLang.tr("dttdrtaddons.custom.name_placeholder"), viewTop, viewBottom, mouseX, mouseY);
+                    curY = drawSettingsButtonV2(g, 4, x + nameBoxW + 6, curY, rstNameW, 34, ModLang.tr("dttdrtaddons.common.reset"), OSU_BG3,
+                            viewTop, viewBottom, mouseX, mouseY, () -> {
+                                cfg.customNameText = "";
+                                ModConfig.save();
+                            });
+                    curY += ITEM_SPACING_V2;
+                }
+                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Name", "Nickname", "Color", "Chroma", "Rainbow",
+                        "Bold", "Italic", "Underline", "Visual", "dttdrtaddons.custom.name_visual_title")) {
+                    curY = renderCustomNameVisualCard(g, 4, x, curY, w, viewTop, viewBottom, mouseX, mouseY);
+                }
+                curY += 10;
+            }
+
+            if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Health", "Heart", "HP",
+                    "Score", "Below", "Hide", "Self", "Nametag", "Name",
+                    "dttdrtaddons.custom.hide_self_health_tag_header",
+                    "dttdrtaddons.custom.hide_self_health_tag_enable")) {
+                curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.custom.hide_self_health_tag_header"), viewTop, viewBottom);
+                if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Health", "Heart", "HP",
+                        "Score", "Below", "Hide", "Self",
+                        "dttdrtaddons.custom.hide_self_health_tag_header",
+                        "dttdrtaddons.custom.hide_self_health_tag_enable")) {
+                    curY = drawFormCheckBox(g, 4, "hide_self_health_tag", x, curY, w,
+                            ModLang.tr("dttdrtaddons.custom.hide_self_health_tag_enable"), 0,
+                            cfg.hideSelfHealthTag, v -> cfg.hideSelfHealthTag = v,
+                            viewTop, viewBottom, mouseX, mouseY, dt);
+                }
+                curY += 10;
+            }
+
+            if (matchesFilter("Custom", "dttdrtaddons.section.custom", "Chroma", "Rainbow", "Shader", "Speed", "Size",
+                    "Saturation", "Direction", "§z",
+                    "dttdrtaddons.custom.chroma_header", "dttdrtaddons.custom.chroma_enable",
+                    "dttdrtaddons.custom.chroma_speed", "dttdrtaddons.custom.chroma_size",
+                    "dttdrtaddons.custom.chroma_saturation", "dttdrtaddons.custom.chroma_direction")) {
+                curY = renderChromaSection(g, 4, x, curY, w, viewTop, viewBottom, mouseX, mouseY, dt);
+                curY += 10;
+            }
+
             curY += 36;
             sectionScreenBot[4] = curY;
             GuiBatchHelper.endScope(g);
@@ -1946,12 +2155,39 @@ public class DttdrtMainScreen extends Screen {
             sectionStartY[4] = curY - baseOriginY;
             sectionScreenTop[4] = -1;
             sectionScreenBot[4] = -1;
+        }
+
+        // ==========================================
+        // Section 5 (Below Custom): Debug
+        // ==========================================
+        boolean debugMatches = !searching || matchesFilter(
+                "Debug", "dttdrtaddons.section.debug", "Log", "Logs", "Copy", "Clipboard", "Error", "FreeCam", "Console", "Diagnostic",
+                "Update", "Check", "dttdrtaddons.debug.copy_mod_logs", "dttdrtaddons.debug.copy_error_summary",
+                "dttdrtaddons.debug.clear_logs", "dttdrtaddons.debug.check_updates");
+        if (debugMatches) {
+            GuiBatchHelper.beginScope(g);
+            sectionStartY[5] = curY - baseOriginY;
+            sectionScreenTop[5] = curY;
+            curY = drawSectionHeader(g, panelX, curY, panelW, ModLang.tr("dttdrtaddons.section.debug"),
+                    hadPrevSection, viewTop, viewBottom);
+            hadPrevSection = true;
+
+            curY = renderDebugSectionBody(g, 5, x, curY, w, viewTop, viewBottom, mouseX, mouseY);
+            curY += 36;
+            sectionScreenBot[5] = curY;
+            GuiBatchHelper.endScope(g);
+            drawSectionDimOverlay(g, 5, panelX, sectionScreenTop[5], panelW, sectionScreenBot[5] - sectionScreenTop[5],
+                    searching, viewTop, viewBottom, mouseX, mouseY, dt);
+        } else {
+            sectionStartY[5] = curY - baseOriginY;
+            sectionScreenTop[5] = -1;
+            sectionScreenBot[5] = -1;
             debugLogBoxW = 0;
             debugLogBoxH = 0;
         }
 
         // ==========================================
-        // Section 5 (Always Last, Below Debug): Toolbox
+        // Section 6 (Always Last, Below Debug): Toolbox
         // ==========================================
         boolean toolboxMatches = !searching || matchesFilter(
                 "Toolbox", "dttdrtaddons.section.toolbox", "Sifeng", "Sound", "Delete", "Items",
@@ -1959,7 +2195,6 @@ public class DttdrtMainScreen extends Screen {
                 "Jackpot", "Doubled", "Volume", "Profit", "Tracker", "HUD", "Deleted",
                 "Chinese", "Scale", "Remove",
                 "Rows", "Top", "Items", "Max",
-                "Keybind", "Unbound", "Shift", "Fix",
                 "dttdrtaddons.toolbox.sifeng_header",
                 "dttdrtaddons.toolbox.delete_items_sound",
                 "dttdrtaddons.toolbox.rare_drop_sound",
@@ -1969,13 +2204,11 @@ public class DttdrtMainScreen extends Screen {
                 "dttdrtaddons.toolbox.archfiend_profit_cjk_scale",
                 "dttdrtaddons.toolbox.archfiend_profit_hide_chinese",
                 "dttdrtaddons.toolbox.archfiend_profit_max_rows",
-                "dttdrtaddons.toolbox.archfiend_profit_edit_hud",
-                "dttdrtaddons.toolbox.keybind_fix_header",
-                "dttdrtaddons.toolbox.block_unbound_key_trigger");
+                "dttdrtaddons.toolbox.archfiend_profit_edit_hud");
         if (toolboxMatches) {
             GuiBatchHelper.beginScope(g);
-            sectionStartY[5] = curY - baseOriginY;
-            sectionScreenTop[5] = curY;
+            sectionStartY[6] = curY - baseOriginY;
+            sectionScreenTop[6] = curY;
             curY = drawSectionHeader(g, panelX, curY, panelW, ModLang.tr("dttdrtaddons.section.toolbox"),
                     hadPrevSection, viewTop, viewBottom);
             hadPrevSection = true;
@@ -1991,21 +2224,21 @@ public class DttdrtMainScreen extends Screen {
                 if (matchesFilter("Toolbox", "dttdrtaddons.section.toolbox", "Sifeng", "Sound",
                         "Delete", "Items", "Archfiend", "Helmet", "Laugh", "WOMP",
                         "dttdrtaddons.toolbox.delete_items_sound")) {
-                    curY = drawFormCheckBox(g, 5, "archfiend_laugh_enabled", x, curY, w,
+                    curY = drawFormCheckBox(g, 6, "archfiend_laugh_enabled", x, curY, w,
                             ModLang.tr("dttdrtaddons.toolbox.delete_items_sound"), 0,
                             cfg.archfiendLaughEnabled, v -> cfg.archfiendLaughEnabled = v, viewTop, viewBottom, mouseX, mouseY, dt);
                     curY += ITEM_SPACING_V2;
                 }
                 if (matchesFilter("Toolbox", "dttdrtaddons.section.toolbox", "Sifeng", "Sound",
                         "Rare", "Drop", "Insane", "Crazy", "Jackpot", "Doubled", "dttdrtaddons.toolbox.rare_drop_sound")) {
-                    curY = drawFormCheckBox(g, 5, "sifeng_rare_drop_sound_enabled", x, curY, w,
+                    curY = drawFormCheckBox(g, 6, "sifeng_rare_drop_sound_enabled", x, curY, w,
                             ModLang.tr("dttdrtaddons.toolbox.rare_drop_sound"), 0,
                             cfg.sifengRareDropSoundEnabled, v -> cfg.sifengRareDropSoundEnabled = v, viewTop, viewBottom, mouseX, mouseY, dt);
                     curY += ITEM_SPACING_V2;
                 }
                 if (matchesFilter("Toolbox", "dttdrtaddons.section.toolbox", "Sifeng", "Sound",
                         "Delete", "Items", "Rare", "Drop", "Volume", "dttdrtaddons.toolbox.sifeng_volume")) {
-                    curY = drawFormSliderBar(g, 5, 13, x, curY, w,
+                    curY = drawFormSliderBar(g, 6, 13, x, curY, w,
                             ModLang.tr("dttdrtaddons.toolbox.sifeng_volume"),
                             cfg.archfiendLaughVolume + "%",
                             cfg.archfiendLaughVolume / 500.0, 0.1,
@@ -2027,21 +2260,21 @@ public class DttdrtMainScreen extends Screen {
                 curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.toolbox.archfiend_profit_header"), viewTop, viewBottom);
                 if (matchesFilter("Toolbox", "dttdrtaddons.section.toolbox", "Archfiend", "Helmet",
                         "Profit", "Tracker", "HUD", "dttdrtaddons.toolbox.archfiend_profit_hud")) {
-                    curY = drawFormCheckBox(g, 5, "archfiend_profit_hud_enabled", x, curY, w,
+                    curY = drawFormCheckBox(g, 6, "archfiend_profit_hud_enabled", x, curY, w,
                             ModLang.tr("dttdrtaddons.toolbox.archfiend_profit_hud"), 0,
                             cfg.archfiendProfitHudEnabled, v -> cfg.archfiendProfitHudEnabled = v, viewTop, viewBottom, mouseX, mouseY, dt);
                     curY += ITEM_SPACING_V2;
                 }
                 if (matchesFilter("Toolbox", "dttdrtaddons.section.toolbox", "Archfiend", "Helmet",
                         "Profit", "Tracker", "HUD", "Chinese", "Remove", "dttdrtaddons.toolbox.archfiend_profit_hide_chinese")) {
-                    curY = drawFormCheckBox(g, 5, "archfiend_profit_hide_chinese", x, curY, w,
+                    curY = drawFormCheckBox(g, 6, "archfiend_profit_hide_chinese", x, curY, w,
                             ModLang.tr("dttdrtaddons.toolbox.archfiend_profit_hide_chinese"), 0,
                             cfg.archfiendProfitHideChinese, v -> cfg.archfiendProfitHideChinese = v, viewTop, viewBottom, mouseX, mouseY, dt);
                     curY += ITEM_SPACING_V2;
                 }
                 if (matchesFilter("Toolbox", "dttdrtaddons.section.toolbox", "Archfiend", "Helmet",
                         "Profit", "Tracker", "HUD", "Chinese", "Scale", "dttdrtaddons.toolbox.archfiend_profit_cjk_scale")) {
-                    curY = drawFormSliderBar(g, 5, 14, x, curY, w,
+                    curY = drawFormSliderBar(g, 6, 14, x, curY, w,
                             ModLang.tr("dttdrtaddons.toolbox.archfiend_profit_cjk_scale"),
                             String.format(Locale.ROOT, "%.2fx", cfg.archfiendProfitCjkScale),
                             (cfg.archfiendProfitCjkScale - 0.50) / 0.50,
@@ -2054,7 +2287,7 @@ public class DttdrtMainScreen extends Screen {
                         "Profit", "Tracker", "HUD", "Rows", "Top", "Items", "Max",
                         "dttdrtaddons.toolbox.archfiend_profit_max_rows")) {
                     int maxRows = cfg.archfiendProfitMaxRows;
-                    curY = drawFormSliderBar(g, 5, 15, x, curY, w,
+                    curY = drawFormSliderBar(g, 6, 15, x, curY, w,
                             ModLang.tr("dttdrtaddons.toolbox.archfiend_profit_max_rows"),
                             "Top " + maxRows,
                             (maxRows - 3) / 6.0,
@@ -2065,7 +2298,7 @@ public class DttdrtMainScreen extends Screen {
                 }
                 if (matchesFilter("Toolbox", "dttdrtaddons.section.toolbox", "Archfiend", "Helmet",
                         "Profit", "Tracker", "HUD", "dttdrtaddons.toolbox.archfiend_profit_edit_hud")) {
-                    curY = drawSettingsButtonV2(g, 5, x, curY, w, 36,
+                    curY = drawSettingsButtonV2(g, 6, x, curY, w, 36,
                             ModLang.tr("dttdrtaddons.toolbox.archfiend_profit_edit_hud"),
                             OSU_COLOUR2, viewTop, viewBottom, mouseX, mouseY, () -> {
                                 if (this.minecraft != null) {
@@ -2076,30 +2309,15 @@ public class DttdrtMainScreen extends Screen {
                 }
             }
 
-            if (matchesFilter("Toolbox", "dttdrtaddons.section.toolbox", "Keybind", "Unbound",
-                    "Shift", "Fix",
-                    "dttdrtaddons.toolbox.keybind_fix_header",
-                    "dttdrtaddons.toolbox.block_unbound_key_trigger")) {
-                curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.toolbox.keybind_fix_header"), viewTop, viewBottom);
-                if (matchesFilter("Toolbox", "dttdrtaddons.section.toolbox", "Keybind", "Unbound",
-                        "Shift", "Fix", "dttdrtaddons.toolbox.block_unbound_key_trigger")) {
-                    curY = drawFormCheckBox(g, 5, "block_unbound_key_trigger", x, curY, w,
-                            ModLang.tr("dttdrtaddons.toolbox.block_unbound_key_trigger"), 0,
-                            cfg.blockUnboundKeyTrigger, v -> cfg.blockUnboundKeyTrigger = v,
-                            viewTop, viewBottom, mouseX, mouseY, dt);
-                    curY += ITEM_SPACING_V2;
-                }
-            }
-
             curY += 36;
-            sectionScreenBot[5] = curY;
+            sectionScreenBot[6] = curY;
             GuiBatchHelper.endScope(g);
-            drawSectionDimOverlay(g, 5, panelX, sectionScreenTop[5], panelW, sectionScreenBot[5] - sectionScreenTop[5],
+            drawSectionDimOverlay(g, 6, panelX, sectionScreenTop[6], panelW, sectionScreenBot[6] - sectionScreenTop[6],
                     searching, viewTop, viewBottom, mouseX, mouseY, dt);
         } else {
-            sectionStartY[5] = curY - baseOriginY;
-            sectionScreenTop[5] = -1;
-            sectionScreenBot[5] = -1;
+            sectionStartY[6] = curY - baseOriginY;
+            sectionScreenTop[6] = -1;
+            sectionScreenBot[6] = -1;
         }
 
         if (searching && !hadPrevSection) {
@@ -5060,6 +5278,8 @@ public class DttdrtMainScreen extends Screen {
                 DttdrtAddons.setFreecamKey(targetKey);
             } else if (capturingKeybindId == 7) {
                 DttdrtAddons.setGemstoneEspKey(targetKey);
+            } else if (capturingKeybindId == 8) {
+                DttdrtAddons.setSlotBindKey(targetKey);
             }
             capturingKeybindId = 0;
             if (input.isEscape()) {

@@ -4,6 +4,7 @@ import com.dttdrt.addons.core.config.ModConfig;
 import com.dttdrt.addons.core.lang.ModLang;
 import com.dttdrt.addons.features.combat.BlazeSlayerFeature;
 import com.dttdrt.addons.features.combat.SlayerHudFeature;
+import com.dttdrt.addons.features.combat.WitherShieldFeature;
 import com.dttdrt.addons.features.toolbox.ArchfiendProfitFeature;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -28,7 +29,8 @@ public class MiningProfitHudEditScreen extends Screen {
         BLAZE_SLAYER,
         ENDERMAN_SLAYER,
         SPIDER_SLAYER,
-        WOLF_SLAYER
+        WOLF_SLAYER,
+        WITHER_SHIELD
     }
 
     private boolean isSimpleHudMode() {
@@ -36,7 +38,8 @@ public class MiningProfitHudEditScreen extends Screen {
                 || hudMode == HudMode.BLAZE_SLAYER
                 || hudMode == HudMode.ENDERMAN_SLAYER
                 || hudMode == HudMode.SPIDER_SLAYER
-                || hudMode == HudMode.WOLF_SLAYER;
+                || hudMode == HudMode.WOLF_SLAYER
+                || hudMode == HudMode.WITHER_SHIELD;
     }
 
     private final Screen parent;
@@ -62,6 +65,7 @@ public class MiningProfitHudEditScreen extends Screen {
             case ENDERMAN_SLAYER -> "dttdrtaddons.editor.enderman_slayer.title";
             case SPIDER_SLAYER -> "dttdrtaddons.editor.spider_slayer.title";
             case WOLF_SLAYER -> "dttdrtaddons.editor.wolf_slayer.title";
+            case WITHER_SHIELD -> "dttdrtaddons.editor.wither_shield.title";
             case MINING -> "dttdrtaddons.editor.mining_profit.title";
         })));
         this.parent = parent;
@@ -77,6 +81,7 @@ public class MiningProfitHudEditScreen extends Screen {
             case ENDERMAN_SLAYER -> cfg.endermanSlayerHudX;
             case SPIDER_SLAYER -> cfg.spiderSlayerHudX;
             case WOLF_SLAYER -> cfg.wolfSlayerHudX;
+            case WITHER_SHIELD -> cfg.witherShieldHudX;
             case MINING -> cfg.miningProfitHudX;
         };
     }
@@ -90,6 +95,7 @@ public class MiningProfitHudEditScreen extends Screen {
             case ENDERMAN_SLAYER -> cfg.endermanSlayerHudY;
             case SPIDER_SLAYER -> cfg.spiderSlayerHudY;
             case WOLF_SLAYER -> cfg.wolfSlayerHudY;
+            case WITHER_SHIELD -> cfg.witherShieldHudY;
             case MINING -> cfg.miningProfitHudY;
         };
     }
@@ -103,6 +109,7 @@ public class MiningProfitHudEditScreen extends Screen {
             case ENDERMAN_SLAYER -> cfg.endermanSlayerHudScale;
             case SPIDER_SLAYER -> cfg.spiderSlayerHudScale;
             case WOLF_SLAYER -> cfg.wolfSlayerHudScale;
+            case WITHER_SHIELD -> cfg.witherShieldHudScale;
             case MINING -> cfg.miningProfitHudScale;
         };
     }
@@ -111,7 +118,7 @@ public class MiningProfitHudEditScreen extends Screen {
         return switch (hudMode) {
             case SCATHA -> cfg.scathaProfitPriceMode;
             case NUCLEUS -> cfg.nucleusProfitPriceMode;
-            case ARCHFIEND, BLAZE_SLAYER, ENDERMAN_SLAYER, SPIDER_SLAYER, WOLF_SLAYER -> "";
+            case ARCHFIEND, BLAZE_SLAYER, ENDERMAN_SLAYER, SPIDER_SLAYER, WOLF_SLAYER, WITHER_SHIELD -> "";
             case MINING -> cfg.miningProfitPriceMode;
         };
     }
@@ -146,6 +153,10 @@ public class MiningProfitHudEditScreen extends Screen {
             case WOLF_SLAYER -> {
                 SlayerHudFeature f = SlayerHudFeature.getInstance();
                 if (f != null) return f.getHudBounds(SlayerHudFeature.SlayerKind.WOLF, this.minecraft, scale, true);
+            }
+            case WITHER_SHIELD -> {
+                WitherShieldFeature f = WitherShieldFeature.getInstance();
+                if (f != null) return f.getHudBounds(this.minecraft, scale, true);
             }
             case MINING -> {
                 MiningProfitFeature f = MiningProfitFeature.getInstance();
@@ -201,6 +212,10 @@ public class MiningProfitHudEditScreen extends Screen {
                     SlayerHudFeature f = SlayerHudFeature.getInstance();
                     if (f != null) f.renderHudAt(SlayerHudFeature.SlayerKind.WOLF, graphics, this.minecraft, hudX, hudY, hudScale, true);
                 }
+                case WITHER_SHIELD -> {
+                    WitherShieldFeature f = WitherShieldFeature.getInstance();
+                    if (f != null) f.renderHudAt(graphics, this.minecraft, hudX, hudY, hudScale, true);
+                }
                 case MINING -> {
                     MiningProfitFeature f = MiningProfitFeature.getInstance();
                     if (f != null) f.renderHudAt(graphics, this.minecraft, hudX, hudY, hudScale, true);
@@ -220,6 +235,7 @@ public class MiningProfitHudEditScreen extends Screen {
                     case BLAZE_SLAYER -> "dttdrtaddons.editor.blaze_slayer.info";
                     case ENDERMAN_SLAYER -> "dttdrtaddons.editor.enderman_slayer.info";
                     case SPIDER_SLAYER -> "dttdrtaddons.editor.spider_slayer.info";
+                    case WITHER_SHIELD -> "dttdrtaddons.editor.wither_shield.info";
                     default -> "dttdrtaddons.editor.wolf_slayer.info";
                 }, hudX, hudY, hudScale)
                 : ModLang.tr(switch (hudMode) {
@@ -391,6 +407,10 @@ public class MiningProfitHudEditScreen extends Screen {
                 cfg.wolfSlayerHudX = nx;
                 cfg.wolfSlayerHudY = ny;
             }
+            case WITHER_SHIELD -> {
+                cfg.witherShieldHudX = nx;
+                cfg.witherShieldHudY = ny;
+            }
             case MINING -> {
                 cfg.miningProfitHudX = nx;
                 cfg.miningProfitHudY = ny;
@@ -412,6 +432,7 @@ public class MiningProfitHudEditScreen extends Screen {
             case ENDERMAN_SLAYER -> cfg.endermanSlayerHudScale = next;
             case SPIDER_SLAYER -> cfg.spiderSlayerHudScale = next;
             case WOLF_SLAYER -> cfg.wolfSlayerHudScale = next;
+            case WITHER_SHIELD -> cfg.witherShieldHudScale = next;
             case MINING -> cfg.miningProfitHudScale = next;
         }
         ModConfig.save();
@@ -464,6 +485,11 @@ public class MiningProfitHudEditScreen extends Screen {
                 cfg.wolfSlayerHudX = 150;
                 cfg.wolfSlayerHudY = 120;
                 cfg.wolfSlayerHudScale = 1.0f;
+            }
+            case WITHER_SHIELD -> {
+                cfg.witherShieldHudX = 240;
+                cfg.witherShieldHudY = 160;
+                cfg.witherShieldHudScale = 1.0f;
             }
             case MINING -> {
                 cfg.miningProfitHudX = 12;

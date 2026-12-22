@@ -4,6 +4,7 @@ import com.dttdrt.addons.features.storage.StorageOverlayCustom;
 import com.dttdrt.addons.features.storage.gui.CoordRememberingSlot;
 import com.dttdrt.addons.features.storage.gui.CustomGui;
 import com.dttdrt.addons.features.storage.gui.CustomGuiHost;
+import com.dttdrt.addons.features.toolbox.SlotBindFeature;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -11,6 +12,7 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -44,6 +46,14 @@ public abstract class AbstractContainerScreenMixin<T extends AbstractContainerMe
     @Shadow
     @Final
     protected int imageHeight;
+
+    @Shadow
+    protected Slot hoveredSlot;
+
+    @Shadow
+    private Slot getHoveredSlot(double mouseX, double mouseY) {
+        throw new AssertionError();
+    }
 
     @Unique
     private CustomGui dttdrt$customGui;
@@ -190,10 +200,32 @@ public abstract class AbstractContainerScreenMixin<T extends AbstractContainerMe
         }
     }
 
+    @Inject(method = "extractContents", at = @At("TAIL"))
+    private void dttdrt$onExtractContentsTail(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+        if (this.dttdrt$customGui == null) {
+            SlotBindFeature.renderOverlay((AbstractContainerScreen<?>) (Object) this, graphics, this.leftPos, this.topPos, this.hoveredSlot, mouseX, mouseY);
+        }
+    }
+
+    @Inject(method = "slotClicked(Lnet/minecraft/world/inventory/Slot;IILnet/minecraft/world/inventory/ContainerInput;)V", at = @At("HEAD"), cancellable = true, remap = false)
+    private void dttdrt$onSlotClicked(Slot slot, int slotId, int buttonNum, ContainerInput containerInput, CallbackInfo ci) {
+        if (this.dttdrt$customGui == null
+                && SlotBindFeature.shouldCancelSlotClick((AbstractContainerScreen<?>) (Object) this, slot, slotId, buttonNum, containerInput)) {
+            ci.cancel();
+        }
+    }
+
     @Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
     private void dttdrt$onMouseClicked(MouseButtonEvent click, boolean doubled, CallbackInfoReturnable<Boolean> cir) {
         if (this.dttdrt$customGui != null && this.dttdrt$customGui.mouseClick(click, doubled)) {
             cir.setReturnValue(true);
+            return;
+        }
+        if (this.dttdrt$customGui == null) {
+            Slot clicked = this.getHoveredSlot(click.x(), click.y());
+            if (SlotBindFeature.onMouseClicked((AbstractContainerScreen<?>) (Object) this, clicked, click)) {
+                cir.setReturnValue(true);
+            }
         }
     }
 
@@ -222,6 +254,11 @@ public abstract class AbstractContainerScreenMixin<T extends AbstractContainerMe
     private void dttdrt$onKeyPressed(KeyEvent input, CallbackInfoReturnable<Boolean> cir) {
         if (this.dttdrt$customGui != null && this.dttdrt$customGui.keyPressed(input)) {
             cir.setReturnValue(true);
+            return;
+        }
+        if (this.dttdrt$customGui == null
+                && SlotBindFeature.onKeyPressed((AbstractContainerScreen<?>) (Object) this, this.hoveredSlot, input)) {
+            cir.setReturnValue(true);
         }
     }
 
@@ -229,7 +266,9 @@ public abstract class AbstractContainerScreenMixin<T extends AbstractContainerMe
     private void dttdrt$onClose(CallbackInfo ci) {
         if (this.dttdrt$customGui != null && !this.dttdrt$customGui.onVoluntaryExit()) {
             ci.cancel();
+            return;
         }
+        SlotBindFeature.onContainerClosed((AbstractContainerScreen<?>) (Object) this);
     }
 
     @Inject(method = "removed", at = @At("HEAD"))
@@ -237,5 +276,6 @@ public abstract class AbstractContainerScreenMixin<T extends AbstractContainerMe
         if (this.dttdrt$customGui != null) {
             this.dttdrt$customGui.onRemoved();
         }
+        SlotBindFeature.onContainerClosed((AbstractContainerScreen<?>) (Object) this);
     }
 }

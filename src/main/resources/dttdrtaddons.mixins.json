@@ -29,6 +29,7 @@
     "T5WolfVisibilityMixin",
     "accessor.AvatarRendererInvoker",
     "accessor.ClientInputAccessor",
+    "accessor.PlayerAccessor",
     "accessor.RenderPipelinesAccessor",
     "accessor.RenderTypeAccessor",
     "accessor.TextColorAccessor",

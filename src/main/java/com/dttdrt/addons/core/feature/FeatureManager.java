@@ -1,6 +1,7 @@
 package com.dttdrt.addons.core.feature;
 
 import com.dttdrt.addons.core.config.ModConfig;
+import com.dttdrt.addons.features.combat.WitherShieldFeature;
 import com.dttdrt.addons.features.market.MarketState;
 import com.dttdrt.addons.features.mining.TempleWaypointFeature;
 import net.minecraft.client.Minecraft;
@@ -58,12 +59,17 @@ public class FeatureManager {
         cfg.partyVoteEnabled = false;
         cfg.damageTrackerEnabled = false;
         cfg.customNameEnabled = false;
+        cfg.hideSelfHealthTag = false;
         cfg.archfiendProfitHudEnabled = false;
         cfg.blazeSlayerBoxEnabled = false;
         cfg.blazeSlayerHudEnabled = false;
         cfg.endermanSlayerHudEnabled = false;
         cfg.spiderSlayerHudEnabled = false;
         cfg.wolfSlayerHudEnabled = false;
+        cfg.ragnarockEnabled = false;
+        cfg.witherShieldEnabled = false;
+        WitherShieldFeature.resetState();
+        cfg.slotBindEnabled = false;
         ModConfig.save();
     }
 }
