@@ -1,5 +1,6 @@
 package com.dttdrt.addons.mixin;
 
+import com.dttdrt.addons.core.auth.WhitelistManager;
 import com.dttdrt.addons.core.config.ModConfig;
 import com.dttdrt.addons.features.nametag.NametagFeature;
 import com.dttdrt.addons.render.HideArmorStateAccess;
@@ -26,18 +27,20 @@ public abstract class NametagAvatarRendererMixin {
             at = @At("TAIL")
     )
     private void dttdrt$captureHideArmorIdentity(Avatar entity, AvatarRenderState state, float partialTick, CallbackInfo ci) {
-        if (!ModConfig.getInstance().hideArmorEnabled) {
+        ModConfig cfg = ModConfig.getInstance();
+        Minecraft mc = Minecraft.getInstance();
+        boolean isSelf = entity instanceof LocalPlayer
+                || (entity != null && mc != null && mc.player != null && entity.getId() == mc.player.getId());
+
+        if (isSelf && cfg.hideSelfHealthTag && WhitelistManager.isAuthorized()) {
+            state.scoreText = null;
+        }
+
+        if (!cfg.hideArmorEnabled) {
             return;
         }
         if (state instanceof HideArmorStateAccess access) {
             boolean isPlayer = entity instanceof Player;
-            boolean isSelf = entity instanceof LocalPlayer;
-            if (!isSelf && entity != null) {
-                Minecraft mc = Minecraft.getInstance();
-                if (mc != null && mc.player != null && entity.getId() == mc.player.getId()) {
-                    isSelf = true;
-                }
-            }
             boolean isNpc = !isSelf && (!isPlayer || entity == null || entity.getUUID().version() != 4);
             access.dttdrt$setHideArmorIdentity(isPlayer, isSelf, isNpc);
         }
@@ -65,11 +68,16 @@ public abstract class NametagAvatarRendererMixin {
             CameraRenderState cameraRenderState,
             CallbackInfo ci
     ) {
-        if (!ModConfig.getInstance().nametagEnabled) {
+        ModConfig cfg = ModConfig.getInstance();
+        Minecraft mc = Minecraft.getInstance();
+        if (cfg.hideSelfHealthTag && WhitelistManager.isAuthorized()
+                && mc != null && mc.player != null && state.id == mc.player.getId()) {
+            state.scoreText = null;
+        }
+        if (!cfg.nametagEnabled) {
             return;
         }
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.level != null && mc.level.getEntity(state.id) instanceof Player player) {
+        if (mc != null && mc.level != null && mc.level.getEntity(state.id) instanceof Player player) {
             if (NametagFeature.shouldSuppressVanillaNametag(player)) {
                 ci.cancel();
             }

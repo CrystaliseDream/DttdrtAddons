@@ -9,8 +9,10 @@ import com.dttdrt.addons.core.update.UpdateChecker;
 import com.dttdrt.addons.features.combat.DamageTrackerFeature;
 import com.dttdrt.addons.features.combat.MuteGhastSoundsFeature;
 import com.dttdrt.addons.features.combat.BlazeSlayerFeature;
+import com.dttdrt.addons.features.combat.RagnarockFeature;
 import com.dttdrt.addons.features.combat.SlayerHudFeature;
 import com.dttdrt.addons.features.combat.T5WolfSolverFeature;
+import com.dttdrt.addons.features.combat.WitherShieldFeature;
 import com.dttdrt.addons.features.custom.CustomNameFeature;
 import com.dttdrt.addons.features.custom.HideArmorFeature;
 import com.dttdrt.addons.features.freecam.FreeCamFeature;
@@ -30,6 +32,7 @@ import com.dttdrt.addons.features.party.PartyVoteFeature;
 import com.dttdrt.addons.features.storage.StorageData;
 import com.dttdrt.addons.features.toolbox.ArchfiendProfitFeature;
 import com.dttdrt.addons.features.toolbox.SifengSoundFeature;
+import com.dttdrt.addons.features.toolbox.SlotBindFeature;
 import com.dttdrt.addons.gui.DttdrtMainScreen;
 import com.dttdrt.addons.render.chroma.ChromaRenderPipelines;
 import com.dttdrt.addons.render.chroma.ChromaRenderState;
@@ -57,6 +60,7 @@ public class DttdrtAddons implements ClientModInitializer {
     private static KeyMapping quickVoteNoKeyMapping;
     private static KeyMapping freecamKeyMapping;
     private static KeyMapping gemstoneEspKeyMapping;
+    private static KeyMapping slotBindKeyMapping;
     private static boolean keybindsSyncedOnStart = false;
     private static long lastQuickVoteMs = 0L;
     private static long lastQuickVoteResponseMs = 0L;
@@ -117,6 +121,12 @@ public class DttdrtAddons implements ClientModInitializer {
                 InputConstants.UNKNOWN.getValue(),
                 KeyMapping.Category.MISC
         ));
+        slotBindKeyMapping = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+                "key.dttdrtaddons.slot_bind",
+                InputConstants.Type.KEYSYM,
+                InputConstants.KEY_R,
+                KeyMapping.Category.MISC
+        ));
 
         // 3. Register modular features
         FeatureManager.register(new MarketMonitorFeature());
@@ -138,8 +148,11 @@ public class DttdrtAddons implements ClientModInitializer {
         FeatureManager.register(new T5WolfSolverFeature());
         FeatureManager.register(new BlazeSlayerFeature());
         FeatureManager.register(new SlayerHudFeature());
+        FeatureManager.register(new RagnarockFeature());
+        FeatureManager.register(new WitherShieldFeature());
         FeatureManager.register(new SifengSoundFeature());
         FeatureManager.register(new ArchfiendProfitFeature());
+        FeatureManager.register(new SlotBindFeature());
 
         // 4. Register client commands (/da, /daapply, /daretry) - always available even when unauthorized
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
@@ -320,6 +333,10 @@ public class DttdrtAddons implements ClientModInitializer {
             gemstoneEspKeyMapping.setKey(parseKeyOrFallback(cfg.gemstoneEspKey, InputConstants.UNKNOWN));
             changed = true;
         }
+        if (slotBindKeyMapping != null) {
+            slotBindKeyMapping.setKey(parseKeyOrFallback(cfg.slotBindKey, slotBindKeyMapping.getDefaultKey()));
+            changed = true;
+        }
         if (changed) {
             KeyMapping.resetMapping();
             ModLogManager.info("Keybind", "Synced keybinds (freecam=" + cfg.freecamKey
@@ -492,6 +509,19 @@ public class DttdrtAddons implements ClientModInitializer {
 
     public static boolean isGemstoneEspKeyUnbound() {
         return gemstoneEspKeyMapping == null || gemstoneEspKeyMapping.isUnbound();
+    }
+
+    public static void setSlotBindKey(InputConstants.Key key) {
+        bindKey(slotBindKeyMapping, key, name -> ModConfig.getInstance().slotBindKey = name);
+        ModLogManager.info("Keybind", "Slot Bind key bound to " + ModConfig.getInstance().slotBindKey);
+    }
+
+    public static String getSlotBindKeyLabel() {
+        return formatKeyLabel(slotBindKeyMapping, "R");
+    }
+
+    public static boolean isSlotBindKeyDefault() {
+        return slotBindKeyMapping == null || slotBindKeyMapping.isDefault();
     }
 
     public static void executeWhitelistRetryCommand(Minecraft mc) {

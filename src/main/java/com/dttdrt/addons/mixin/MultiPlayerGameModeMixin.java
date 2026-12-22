@@ -1,17 +1,22 @@
 package com.dttdrt.addons.mixin;
 
 import com.dttdrt.addons.core.auth.WhitelistManager;
+import com.dttdrt.addons.features.combat.WitherShieldFeature;
 import com.dttdrt.addons.features.mining.MiningProfitFeature;
 import com.dttdrt.addons.features.mining.ScathaProfitFeature;
 import com.dttdrt.addons.features.storage.StorageOverlayManager;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.BlockHitResult;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -57,6 +62,20 @@ public class MultiPlayerGameModeMixin {
             Slot slot = menu.getSlot(slotNum);
             ItemStack snapshot = slot.getItem().copy();
             StorageOverlayManager.onSlotClick(slot, snapshot);
+        }
+    }
+
+    @Inject(method = "useItem", at = @At("HEAD"))
+    private void dttdrt$onUseItem(Player player, InteractionHand hand, CallbackInfoReturnable<InteractionResult> cir) {
+        if (WhitelistManager.isAuthorized()) {
+            WitherShieldFeature.onUseItem(player, hand);
+        }
+    }
+
+    @Inject(method = "useItemOn", at = @At("HEAD"))
+    private void dttdrt$onUseItemOn(LocalPlayer player, InteractionHand hand, BlockHitResult hitResult, CallbackInfoReturnable<InteractionResult> cir) {
+        if (WhitelistManager.isAuthorized()) {
+            WitherShieldFeature.onUseItem(player, hand);
         }
     }
 }

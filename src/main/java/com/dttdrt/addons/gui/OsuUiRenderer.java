@@ -558,6 +558,21 @@ public class OsuUiRenderer {
     }
 
     public static void drawSidebarIcon(GuiGraphicsExtractor g, String section, int x, int y, int size, int argb) {
+        if ("QoL".equals(section)) {
+            int pad = 3;
+            int lx = x + pad;
+            int lw = Math.max(8, size - pad * 2);
+            int y1 = y + 4;
+            int y2 = y + size / 2 - 1;
+            int y3 = y + size - 6;
+            drawRoundedRect(g, lx, y1, lw, 2, 1, argb);
+            drawRoundedRect(g, lx, y2, lw, 2, 1, argb);
+            drawRoundedRect(g, lx, y3, lw, 2, 1, argb);
+            drawCircle(g, lx + 2, y1 - 1, 4, argb);
+            drawCircle(g, lx + lw - 6, y2 - 1, 4, argb);
+            drawCircle(g, lx + lw / 2 - 2, y3 - 1, 4, argb);
+            return;
+        }
         if ("Combat".equals(section)) {
             int cx = x + size / 2;
             int cy = y + size / 2;

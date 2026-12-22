@@ -2,8 +2,10 @@ package com.dttdrt.addons.mixin;
 
 import com.dttdrt.addons.DttdrtAddons;
 import com.dttdrt.addons.core.auth.WhitelistManager;
+import com.dttdrt.addons.features.combat.RagnarockFeature;
 import com.dttdrt.addons.features.combat.SlayerOwnerHelper;
 import com.dttdrt.addons.features.combat.T5WolfSolverFeature;
+import com.dttdrt.addons.features.combat.WitherShieldFeature;
 import com.dttdrt.addons.features.freecam.FreeCamFeature;
 import com.dttdrt.addons.features.mining.CrystalHollowsTracker;
 import com.dttdrt.addons.features.mining.CrystalWishingCompassSolver;
@@ -102,6 +104,7 @@ public class ClientPacketListenerMixin {
         if (packet.overlay()) {
             MiningProfitFeature.onActionBarMessage(msg);
             T5WolfSolverFeature.onChatMessage(msg, true);
+            RagnarockFeature.onChatMessage(msg, true);
             return;
         }
         CrystalHollowsTracker.onChatMessage(msg);
@@ -111,6 +114,7 @@ public class ClientPacketListenerMixin {
         NucleusProfitFeature.onChatComponent(packet.content());
         T5WolfSolverFeature.onChatMessage(msg, false);
         SlayerOwnerHelper.onChatMessage(msg);
+        RagnarockFeature.onChatMessage(msg, false);
         SifengSoundFeature.onChatMessage(msg);
         ArchfiendProfitFeature.onChatComponent(packet.content());
     }
@@ -122,6 +126,8 @@ public class ClientPacketListenerMixin {
         if (sound != null) {
             ScathaProfitFeature.onSoundPlayed(sound.location(), soundPacket.getPitch());
         }
+        RagnarockFeature.onSoundPacket(soundPacket);
+        WitherShieldFeature.onSoundPacket(soundPacket);
     }
 
     @Inject(method = "handleContainerSetSlot", at = @At("RETURN"))
@@ -148,11 +154,13 @@ public class ClientPacketListenerMixin {
     private void dttdrt$onLogin(ClientboundLoginPacket packet, CallbackInfo ci) {
         FreeCamFeature.disableIfActive("handleLogin");
         SlayerOwnerHelper.onServerLogin();
+        WitherShieldFeature.resetState();
     }
 
     @Inject(method = "handleRespawn", at = @At("RETURN"))
     private void dttdrt$onRespawn(ClientboundRespawnPacket packet, CallbackInfo ci) {
         FreeCamFeature.disableIfActive("handleRespawn");
+        WitherShieldFeature.resetState();
     }
 
     @Inject(method = "handleMovePlayer", at = @At("RETURN"))
@@ -169,6 +177,7 @@ public class ClientPacketListenerMixin {
     private void dttdrt$onSetEntityData(ClientboundSetEntityDataPacket packet, CallbackInfo ci) {
         if (packet != null) {
             T5WolfSolverFeature.onEntityDataUpdated(packet.id());
+            WitherShieldFeature.onEntityDataPacket(packet);
         }
     }
 }

@@ -183,6 +183,20 @@ public class ModConfig {
     public int wolfSlayerHudY = 120;
     public float wolfSlayerHudScale = 1.0f;
 
+    // Ragnarock Axe (Odin strength formula & title/chat alerts)
+    public boolean ragnarockEnabled = false;
+    public boolean ragnarockCastAlert = true;
+    public boolean ragnarockCancelAlert = true;
+    public boolean ragnarockStrengthMessage = true;
+    public boolean ragnarockAnnounceParty = false;
+
+    // Wither Shield Cooldown Tracker (Skytils port)
+    public boolean witherShieldEnabled = false;
+    public boolean witherShieldAssumeImpact = true;
+    public int witherShieldHudX = 240;
+    public int witherShieldHudY = 160;
+    public float witherShieldHudScale = 1.0f;
+
     // Toolbox
     public boolean archfiendLaughEnabled = false;
     public boolean sifengRareDropSoundEnabled = false;
@@ -195,6 +209,14 @@ public class ModConfig {
     public boolean archfiendProfitHideChinese = false;
     public int archfiendProfitMaxRows = 9; // 3, 5, 7, or 9 items per side
     public boolean blockUnboundKeyTrigger = true;
+
+    // Slot Binding (NoammAddons one-step mutual bind + optional once-per-open pair lock)
+    public boolean slotBindEnabled = false;
+    public boolean slotBindOncePerOpen = true;
+    public String slotBindKey = "key.keyboard.r";
+    public boolean slotBindShowOverlay = true;
+    public boolean slotBindHoverOnly = false;
+    public Map<Integer, Integer> slotBindings = new ConcurrentHashMap<>();
 
     // FreeCam (100% pure client-side detached camera)
     public String freecamKey = "key.keyboard.unknown";
@@ -216,6 +238,9 @@ public class ModConfig {
     public boolean customNameBold = false;
     public boolean customNameItalic = false;
     public boolean customNameUnderlined = false;
+
+    // Hide own below-name health tag (scoreText) and drop nametag down into its slot
+    public boolean hideSelfHealthTag = false;
 
     // Hide Armor (pure client-side render cancel; does not affect capes)
     public boolean hideArmorEnabled = false;
@@ -373,6 +398,25 @@ public class ModConfig {
         }
         if (instance.wolfSlayerHudScale < 0.50f || instance.wolfSlayerHudScale > 2.00f || Float.isNaN(instance.wolfSlayerHudScale)) {
             instance.wolfSlayerHudScale = 1.0f;
+        }
+        if (instance.witherShieldHudScale < 0.50f || instance.witherShieldHudScale > 2.00f || Float.isNaN(instance.witherShieldHudScale)) {
+            instance.witherShieldHudScale = 1.0f;
+        }
+        if (instance.slotBindKey == null || instance.slotBindKey.isEmpty()) {
+            instance.slotBindKey = "key.keyboard.r";
+        }
+        if (instance.slotBindings == null) {
+            instance.slotBindings = new ConcurrentHashMap<>();
+        } else {
+            Map<Integer, Integer> cleaned = new ConcurrentHashMap<>();
+            for (Map.Entry<Integer, Integer> entry : instance.slotBindings.entrySet()) {
+                Integer inv = entry.getKey();
+                Integer hb = entry.getValue();
+                if (inv != null && hb != null && inv >= 0 && inv <= 45 && hb >= 36 && hb <= 44 && !inv.equals(hb)) {
+                    cleaned.put(inv, hb);
+                }
+            }
+            instance.slotBindings = cleaned;
         }
     }
 
