@@ -1,6 +1,10 @@
 # DttdrtAddons
 
-Only Client Side
+Client Side Only
+
+自娱自乐项目
+喝多了吃菌子了想到什么写什么
+想要什么自己做
 
 v1.0.0(1)
 ah / bz tools
