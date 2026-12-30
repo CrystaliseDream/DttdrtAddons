@@ -183,7 +183,7 @@ public class NucleusProfitFeature implements Feature {
             if (mc.player == null || mc.level == null || mc.options.hideGui) return;
             if (mc.screen instanceof MiningProfitHudEditScreen) return;
             ModConfig cfg = ModConfig.getInstance();
-            if (hasAnyData() || CrystalHollowsTracker.isInCrystalHollows()) {
+            if (ProfitDataStore.getInstance().isHudVisible(ProfitDataStore.TRACKER_NUCLEUS, System.currentTimeMillis())) {
                 renderHudAt(graphics, mc, cfg.nucleusProfitHudX, cfg.nucleusProfitHudY, cfg.nucleusProfitHudScale, false);
             }
         });
@@ -207,6 +207,7 @@ public class NucleusProfitFeature implements Feature {
         String curServer = CrystalHollowsTracker.getCurrentServerId();
         if (mc.level != lastLevel || !Objects.equals(curServer, lastServerId)) {
             pauseAndResetTransient(mc.level, curServer);
+            ProfitDataStore.getInstance().hideHud(ProfitDataStore.TRACKER_NUCLEUS);
         }
 
         boolean inCh = CrystalHollowsTracker.isInCrystalHollows();

@@ -12,6 +12,7 @@ import com.dttdrt.addons.features.mining.CrystalWishingCompassSolver;
 import com.dttdrt.addons.features.mining.MiningProfitFeature;
 import com.dttdrt.addons.features.mining.NucleusProfitFeature;
 import com.dttdrt.addons.features.mining.ScathaProfitFeature;
+import com.dttdrt.addons.features.mining.profit.ProfitDataStore;
 import com.dttdrt.addons.features.party.PartyVoteFeature;
 import com.dttdrt.addons.features.storage.StorageOverlayManager;
 import com.dttdrt.addons.features.toolbox.ArchfiendProfitFeature;
@@ -155,12 +156,16 @@ public class ClientPacketListenerMixin {
         FreeCamFeature.disableIfActive("handleLogin");
         SlayerOwnerHelper.onServerLogin();
         WitherShieldFeature.resetState();
+        ProfitDataStore.getInstance().hideAllHuds();
+        ArchfiendProfitFeature.hideHud();
     }
 
     @Inject(method = "handleRespawn", at = @At("RETURN"))
     private void dttdrt$onRespawn(ClientboundRespawnPacket packet, CallbackInfo ci) {
         FreeCamFeature.disableIfActive("handleRespawn");
         WitherShieldFeature.resetState();
+        ProfitDataStore.getInstance().hideAllHuds();
+        ArchfiendProfitFeature.hideHud();
     }
 
     @Inject(method = "handleMovePlayer", at = @At("RETURN"))

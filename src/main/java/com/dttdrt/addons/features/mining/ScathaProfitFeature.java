@@ -211,7 +211,7 @@ public class ScathaProfitFeature implements Feature {
             if (mc.player == null || mc.level == null || mc.options.hideGui) return;
             if (mc.screen instanceof MiningProfitHudEditScreen) return;
             ModConfig cfg = ModConfig.getInstance();
-            if (hasAnyData() || CrystalHollowsTracker.isInCrystalHollows()) {
+            if (ProfitDataStore.getInstance().isHudVisible(ProfitDataStore.TRACKER_SCATHA, System.currentTimeMillis())) {
                 renderHudAt(graphics, mc, cfg.scathaProfitHudX, cfg.scathaProfitHudY, cfg.scathaProfitHudScale, false);
             }
         });
@@ -271,6 +271,7 @@ public class ScathaProfitFeature implements Feature {
 
         if (mc.level != lastLevel) {
             pauseAndResetTransient(mc.level);
+            ProfitDataStore.getInstance().hideHud(ProfitDataStore.TRACKER_SCATHA);
         }
 
         boolean inCh = CrystalHollowsTracker.isInCrystalHollows();

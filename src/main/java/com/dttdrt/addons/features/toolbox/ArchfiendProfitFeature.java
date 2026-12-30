@@ -9,6 +9,7 @@ import com.dttdrt.addons.core.config.ModConfig;
 import com.dttdrt.addons.core.feature.Feature;
 import com.dttdrt.addons.core.lang.ModLang;
 import com.dttdrt.addons.features.market.model.SkyblockItem;
+import com.dttdrt.addons.features.mining.CrystalHollowsTracker;
 import com.dttdrt.addons.features.mining.MiningProfitHudEditScreen;
 import com.dttdrt.addons.features.mining.profit.MiningItemTable;
 import com.dttdrt.addons.gui.TorusFontRenderer;
@@ -22,6 +23,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
@@ -43,6 +45,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -84,6 +87,7 @@ public class ArchfiendProfitFeature implements Feature {
     private static final long PRICE_REFRESH_INTERVAL_MS = 60_000L;
     private static final long NEW_ITEM_DEBOUNCE_MS = 2_000L;
     private static final long AUTOSAVE_INTERVAL_MS = 10_000L;
+    private static final long HUD_AUTO_HIDE_TIMEOUT_MS = 60_000L;
     private static final int MAX_SIDE_ROWS = 9;
     private static final int HUD_BASE_WIDTH = 224;
     private static final int HUD_ROW_HEIGHT = 12;
@@ -100,6 +104,9 @@ public class ArchfiendProfitFeature implements Feature {
     private static volatile long lastPriceRefreshMs = 0L;
     private static volatile long pendingPriceRefreshAtMs = 0L;
     private static volatile long lastSaveMs = 0L;
+    private static volatile long lastDataActivityMs = 0L;
+    private static ClientLevel lastLevel = null;
+    private static String lastServerId = "";
     private static volatile HudSnapshot cachedSnapshot = HudSnapshot.EMPTY;
     private static volatile boolean snapshotDirty = true;
 
@@ -124,6 +131,15 @@ public class ArchfiendProfitFeature implements Feature {
 
     public static ArchfiendProfitFeature getInstance() {
         return instance;
+    }
+
+    public static boolean isHudVisible(long nowMs) {
+        long last = lastDataActivityMs;
+        return last > 0L && (nowMs - last) < HUD_AUTO_HIDE_TIMEOUT_MS;
+    }
+
+    public static void hideHud() {
+        lastDataActivityMs = 0L;
     }
 
     @Override
@@ -163,6 +179,7 @@ public class ArchfiendProfitFeature implements Feature {
             if (!cfg.archfiendProfitHudEnabled) return;
             if (mc.player == null || mc.level == null || mc.options.hideGui) return;
             if (mc.screen instanceof MiningProfitHudEditScreen) return;
+            if (!isHudVisible(System.currentTimeMillis())) return;
             renderHudAt(graphics, mc, cfg.archfiendProfitHudX, cfg.archfiendProfitHudY, cfg.archfiendProfitHudScale, false);
         });
     }
@@ -171,6 +188,29 @@ public class ArchfiendProfitFeature implements Feature {
     public void clientTick(Minecraft client) {
         if (!WhitelistManager.isAuthorized()) return;
         long now = System.currentTimeMillis();
+
+        if (client == null || client.player == null || client.level == null) {
+            if (lastLevel != null) {
+                lastLevel = null;
+                lastServerId = "";
+                hideHud();
+            }
+            return;
+        }
+        String curServer = CrystalHollowsTracker.getCurrentServerId();
+        if (curServer == null) {
+            curServer = "";
+        }
+        if (client.level != lastLevel) {
+            lastLevel = client.level;
+            lastServerId = curServer;
+            hideHud();
+        } else if (!lastServerId.isEmpty() && !curServer.isEmpty() && !Objects.equals(curServer, lastServerId)) {
+            lastServerId = curServer;
+            hideHud();
+        } else if (lastServerId.isEmpty() && !curServer.isEmpty()) {
+            lastServerId = curServer;
+        }
 
         if (dirty && (now - lastSaveMs) >= AUTOSAVE_INTERVAL_MS) {
             saveAsync();
@@ -326,6 +366,9 @@ public class ArchfiendProfitFeature implements Feature {
             }
             dirty = true;
             snapshotDirty = true;
+            if (sbItem == null || !sbItem.isSoulbound()) {
+                lastDataActivityMs = System.currentTimeMillis();
+            }
             pendingPriceRefreshAtMs = System.currentTimeMillis() + NEW_ITEM_DEBOUNCE_MS;
         }
     }

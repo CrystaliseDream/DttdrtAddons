@@ -234,7 +234,7 @@ public class MiningProfitFeature implements Feature {
             if (mc.player == null || mc.level == null || mc.options.hideGui) return;
             if (mc.screen instanceof MiningProfitHudEditScreen) return;
             ModConfig cfg = ModConfig.getInstance();
-            if (hasAnyData() || CrystalHollowsTracker.isInGemstoneMiningArea()) {
+            if (ProfitDataStore.getInstance().isHudVisible(ProfitDataStore.TRACKER_MINING, System.currentTimeMillis())) {
                 renderHudAt(graphics, mc, cfg.miningProfitHudX, cfg.miningProfitHudY, cfg.miningProfitHudScale, false);
             }
         });
@@ -280,6 +280,7 @@ public class MiningProfitFeature implements Feature {
             lastLevel = mc.level;
             resetTransientState();
             activityTracker.onWorldChanged();
+            ProfitDataStore.getInstance().hideHud(ProfitDataStore.TRACKER_MINING);
         }
 
         activityTracker.tick(mc);

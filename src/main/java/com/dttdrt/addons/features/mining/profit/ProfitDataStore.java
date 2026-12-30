@@ -28,6 +28,7 @@ public final class ProfitDataStore {
     public static final String TRACKER_MINING = "mining";
     public static final String TRACKER_SCATHA = "scatha";
     public static final String TRACKER_NUCLEUS = "nucleus";
+    public static final long HUD_AUTO_HIDE_TIMEOUT_MS = 60_000L;
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final File DATA_DIR = ConfigPaths.getConfigDir();
@@ -53,6 +54,7 @@ public final class ProfitDataStore {
     private static final class TrackerPair {
         final TrackerBucket persistent = new TrackerBucket();
         final TrackerBucket session = new TrackerBucket();
+        volatile long lastDataActivityMs = 0L;
 
         TrackerBucket getBucket(String displayMode) {
             return MODE_SESSION.equalsIgnoreCase(displayMode) ? session : persistent;
@@ -95,6 +97,7 @@ public final class ProfitDataStore {
         TrackerPair pair = getPair(trackerId);
         pair.persistent.items.merge(key, amount, Long::sum);
         pair.session.items.merge(key, amount, Long::sum);
+        pair.lastDataActivityMs = System.currentTimeMillis();
         dirty = true;
     }
 
@@ -118,6 +121,7 @@ public final class ProfitDataStore {
         TrackerPair pair = getPair(trackerId);
         pair.persistent.costs.merge(key, amount, Long::sum);
         pair.session.costs.merge(key, amount, Long::sum);
+        pair.lastDataActivityMs = System.currentTimeMillis();
         dirty = true;
     }
 
@@ -154,6 +158,7 @@ public final class ProfitDataStore {
         synchronized (pair.session) {
             pair.session.runsCompleted += 1L;
         }
+        pair.lastDataActivityMs = System.currentTimeMillis();
         dirty = true;
     }
 
@@ -166,10 +171,28 @@ public final class ProfitDataStore {
         return !bucket.items.isEmpty() || !bucket.costs.isEmpty() || bucket.activeSeconds > 0L || bucket.runsCompleted > 0L;
     }
 
+    public boolean isHudVisible(String trackerId, long nowMs) {
+        if (trackerId == null) return false;
+        long last = getPair(trackerId).lastDataActivityMs;
+        return last > 0L && (nowMs - last) < HUD_AUTO_HIDE_TIMEOUT_MS;
+    }
+
+    public void hideHud(String trackerId) {
+        if (trackerId == null) return;
+        getPair(trackerId).lastDataActivityMs = 0L;
+    }
+
+    public void hideAllHuds() {
+        for (TrackerPair pair : trackers.values()) {
+            pair.lastDataActivityMs = 0L;
+        }
+    }
+
     public void reset(String trackerId, String displayMode) {
         TrackerPair pair = getPair(trackerId);
         TrackerBucket bucket = pair.getBucket(displayMode);
         bucket.clear();
+        pair.lastDataActivityMs = 0L;
         if (!MODE_SESSION.equalsIgnoreCase(displayMode)) {
             dirty = true;
             saveAsync();
