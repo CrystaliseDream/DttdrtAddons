@@ -1335,7 +1335,9 @@ public class DttdrtMainScreen extends Screen {
                 "dttdrtaddons.combat.ragnarock_strength_msg", "dttdrtaddons.combat.ragnarock_announce_party",
                 "Wither", "Shield", "Impact", "Hyperion", "Scylla", "Astraea", "Valkyrie", "Cooldown",
                 "dttdrtaddons.combat.wither_shield_header", "dttdrtaddons.combat.wither_shield_enable",
-                "dttdrtaddons.combat.wither_shield_assume_impact", "dttdrtaddons.combat.wither_shield_edit_hud");
+                "dttdrtaddons.combat.wither_shield_assume_impact", "dttdrtaddons.combat.wither_shield_edit_hud",
+                "Blindness", "Blind", "Fog", "Kuudra", "Eaten", "Disable",
+                "dttdrtaddons.combat.blindness_header", "dttdrtaddons.combat.disable_blindness_fog");
         if (combatMatches) {
             GuiBatchHelper.beginScope(g);
             sectionStartY[2] = curY - baseOriginY;
@@ -1655,6 +1657,16 @@ public class DttdrtMainScreen extends Screen {
                             });
                     curY += 8;
                 }
+            }
+
+            if (matchesFilter("Combat", "dttdrtaddons.section.combat", "Blindness", "Blind", "Fog", "Kuudra", "Eaten", "Disable",
+                    "dttdrtaddons.combat.blindness_header", "dttdrtaddons.combat.disable_blindness_fog")) {
+                curY = drawSubsectionHeader(g, x, curY, ModLang.tr("dttdrtaddons.combat.blindness_header"), viewTop, viewBottom);
+                curY = drawFormCheckBox(g, 2, "disable_blindness_fog", x, curY, w,
+                        ModLang.tr("dttdrtaddons.combat.disable_blindness_fog"), 0,
+                        cfg.disableBlindnessFog, v -> cfg.disableBlindnessFog = v,
+                        viewTop, viewBottom, mouseX, mouseY, dt);
+                curY += ITEM_SPACING_V2;
             }
 
             curY += 36;

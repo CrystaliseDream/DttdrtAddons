@@ -316,5 +316,7 @@
   "dttdrtaddons.editor.wither_shield.title": "Wither Shield HUD Editor",
   "dttdrtaddons.editor.wither_shield.info": "Wither Shield Editor | X: %d  Y: %d  Scale: %.2fx",
   "dttdrtaddons.custom.hide_self_health_tag_header": "Self Health Tag",
-  "dttdrtaddons.custom.hide_self_health_tag_enable": "Hide Own Below-Name Health"
+  "dttdrtaddons.custom.hide_self_health_tag_enable": "Hide Own Below-Name Health",
+  "dttdrtaddons.combat.blindness_header": "Disable Blindness",
+  "dttdrtaddons.combat.disable_blindness_fog": "Disable Blindness Fog (Keep Effect)"
 }

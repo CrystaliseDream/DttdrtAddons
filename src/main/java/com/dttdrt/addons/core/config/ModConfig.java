@@ -197,6 +197,9 @@ public class ModConfig {
     public int witherShieldHudY = 160;
     public float witherShieldHudScale = 1.0f;
 
+    // Disable Blindness Fog (fog-only suppression; keeps MobEffects.BLINDNESS for IQ/PA timers)
+    public boolean disableBlindnessFog = false;
+
     // Toolbox
     public boolean archfiendLaughEnabled = false;
     public boolean sifengRareDropSoundEnabled = false;
